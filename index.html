@@ -652,7 +652,7 @@
       badge.textContent = 'Menyinkronkan...';
       try {
         const [mDocs, tDocs, sDocs] = await Promise.all([
-          listAllDocuments(cfg.colMeetings, [awQuery.orderDesc('tanggal')]).catch(e => { throw e; }),
+          listAllDocuments(cfg.colMeetings, [awQuery.orderDesc('tanggal')]),
           listAllDocuments(cfg.colTeachers).catch(() => []),
           listAllDocuments(cfg.colStudents).catch(() => [])
         ]);
@@ -783,6 +783,12 @@
     function getPertemuanList() {
       let list = loadJSON(STORAGE_KEYS.pertemuan, null);
       if (!Array.isArray(list)) {
+        const legacy = loadJSON('sipintar13_pertemuan_v4', null);
+        if (Array.isArray(legacy) && legacy.length) {
+          list = mergeMeetingsByContent(legacy);
+          saveJSON(STORAGE_KEYS.pertemuan, list);
+          return list;
+        }
         saveJSON(STORAGE_KEYS.pertemuan, DEFAULT_PERTEMUAN);
         return DEFAULT_PERTEMUAN;
       }
@@ -799,54 +805,38 @@
     function isSiswa() { return currentUser?.role === 'siswa'; }
 
     function getAdminGuruCards() {
-      const guruList = getGuruList();
-      const pertemuanList = getPertemuanList();
-      const map = new Map();
-
+      const guruList = getGuruList(), pertemuanList = getPertemuanList(), map = new Map();
       for (const g of guruList) {
         const nip = String(g.nip || '').trim();
         if (!nip) continue;
-        if (!map.has(nip)) {
-          map.set(nip, { nip, nama: g.nama || nip, mapels: new Set(), kelas: new Set(), pertemuanCount: 0, resourceCount: 0 });
-        }
+        if (!map.has(nip)) map.set(nip, { nip, nama: g.nama || nip, mapels: new Set(), kelas: new Set(), pertemuanCount: 0, resourceCount: 0 });
         const entry = map.get(nip);
         if (g.mapel) entry.mapels.add(g.mapel.trim());
         parseClasses(g.kelasRaw).forEach(c => entry.kelas.add(c));
       }
-
       for (const p of pertemuanList) {
         const nip = String(p.guruNip || '').trim() || `nama:${(p.guruNama || '').trim()}`;
-        if (!map.has(nip)) {
-          map.set(nip, { nip, nama: p.guruNama || 'Guru Tanpa NIP', mapels: new Set(), kelas: new Set(), pertemuanCount: 0, resourceCount: 0 });
-        }
+        if (!map.has(nip)) map.set(nip, { nip, nama: p.guruNama || 'Guru Tanpa NIP', mapels: new Set(), kelas: new Set(), pertemuanCount: 0, resourceCount: 0 });
         const entry = map.get(nip);
         if (p.mapel) entry.mapels.add(p.mapel.trim());
         (p.kelasList || []).forEach(c => entry.kelas.add(c));
         entry.pertemuanCount += 1;
         entry.resourceCount += (p.resources || []).length;
       }
-
       return Array.from(map.values()).sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
     }
 
     function getSiswaGuruCards() {
       const myClass = normClass(currentUser?.kelas);
       const guruRows = getGuruList().filter(g => parseClasses(g.kelasRaw).includes(myClass));
-      const meetings = getPertemuanList().filter(p =>
-        (p.kelasList || []).includes(myClass) && isMeetingVisibleForClass(p, myClass)
-      );
-
+      const meetings = getPertemuanList().filter(p => (p.kelasList || []).includes(myClass) && isMeetingVisibleForClass(p, myClass));
       const map = new Map();
       for (const g of guruRows) {
-        const nip = String(g.nip || '').trim();
-        const mapel = String(g.mapel || '').trim();
-        const key = `${nip || g.nama}|${mapel.toUpperCase()}`;
+        const nip = String(g.nip || '').trim(), mapel = String(g.mapel || '').trim(), key = `${nip || g.nama}|${mapel.toUpperCase()}`;
         if (!map.has(key)) map.set(key, { key, nip, nama: g.nama || nip, mapel: mapel || 'Mapel', pertemuanCount: 0, resourceCount: 0 });
       }
       for (const p of meetings) {
-        const nip = String(p.guruNip || '').trim();
-        const mapel = String(p.mapel || '').trim();
-        const key = `${nip || p.guruNama}|${mapel.toUpperCase()}`;
+        const nip = String(p.guruNip || '').trim(), mapel = String(p.mapel || '').trim(), key = `${nip || p.guruNama}|${mapel.toUpperCase()}`;
         if (!map.has(key)) map.set(key, { key, nip, nama: p.guruNama || 'Guru', mapel: mapel || 'Mapel', pertemuanCount: 0, resourceCount: 0 });
         const card = map.get(key);
         card.pertemuanCount += 1;
@@ -889,14 +879,8 @@
 
     function getFilteredGuru() {
       const all = getGuruList();
-      if (isAdmin()) {
-        if (!adminSelectedGuruNip) return all;
-        return all.filter(g => String(g.nip || '').trim() === adminSelectedGuruNip);
-      }
-      if (isGuru()) {
-        const myNip = String(currentUser?.id || '').trim();
-        return all.filter(g => String(g.nip || '').trim() === myNip);
-      }
+      if (isAdmin()) return adminSelectedGuruNip ? all.filter(g => String(g.nip || '').trim() === adminSelectedGuruNip) : all;
+      if (isGuru()) return all.filter(g => String(g.nip || '').trim() === String(currentUser?.id || '').trim());
       const allowed = new Set(getAllowedClasses());
       return all.filter(g => parseClasses(g.kelasRaw).some(c => allowed.has(c)));
     }
@@ -906,8 +890,7 @@
       const parts = String(isoDate).split('-');
       if (parts.length !== 3) return isoDate;
       const bulan = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-      const m = parseInt(parts[1], 10) - 1;
-      return `${parseInt(parts[2], 10)} ${bulan[m] || parts[1]} ${parts[0]}`;
+      return `${parseInt(parts[2], 10)} ${bulan[parseInt(parts[1], 10) - 1] || parts[1]} ${parts[0]}`;
     }
 
     function syncHariFromTanggal() {
@@ -923,10 +906,8 @@
     }
 
     function comparePertemuan(a, b, mode) {
-      const numA = extractPertemuanNum(a.judul);
-      const numB = extractPertemuanNum(b.judul);
-      const dateA = String(a.tanggal || '');
-      const dateB = String(b.tanggal || '');
+      const numA = extractPertemuanNum(a.judul), numB = extractPertemuanNum(b.judul);
+      const dateA = String(a.tanggal || ''), dateB = String(b.tanggal || '');
       if (mode === 'pertemuan_asc') return (numA - numB) || dateA.localeCompare(dateB) || String(a.judul || '').localeCompare(String(b.judul || ''));
       if (mode === 'pertemuan_desc') return (numB - numA) || dateB.localeCompare(dateA) || String(b.judul || '').localeCompare(String(a.judul || ''));
       if (mode === 'tanggal_asc') return dateA.localeCompare(dateB) || (numA - numB);
@@ -946,15 +927,10 @@
       document.getElementById('ytModalFrame').src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1`;
       document.getElementById('ytModal').classList.remove('hidden');
     }
-
-    function closeYouTubeModal() {
-      document.getElementById('ytModalFrame').src = '';
-      document.getElementById('ytModal').classList.add('hidden');
-    }
+    function closeYouTubeModal() { document.getElementById('ytModalFrame').src = ''; document.getElementById('ytModal').classList.add('hidden'); }
 
     function resolveDocumentUrls(rawUrl, jenis) {
-      const url = String(rawUrl || '').trim();
-      const j = String(jenis || '').toUpperCase();
+      const url = String(rawUrl || '').trim(), j = String(jenis || '').toUpperCase();
       const gFile = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
       const gOpen = url.match(/drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/);
       const gDoc  = url.match(/docs\.google\.com\/(document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]+)/);
@@ -977,8 +953,7 @@
     }
 
     function syncFullscreenButtonLabel() {
-      const btn = document.getElementById('docFullscreenBtn');
-      const box = document.getElementById('docModalBox');
+      const btn = document.getElementById('docFullscreenBtn'), box = document.getElementById('docModalBox');
       if (!btn || !box) return;
       const expanded = Boolean(document.fullscreenElement === box) || box.classList.contains('w-screen');
       btn.textContent = expanded ? 'Keluar Layar Penuh' : 'Layar Penuh';
@@ -993,28 +968,20 @@
         else throw new Error('Fullscreen API not supported');
       } catch {
         const isExpanded = box.classList.contains('w-screen');
-        box.classList.toggle('max-w-5xl', isExpanded);
-        box.classList.toggle('h-[92vh]', isExpanded);
-        box.classList.toggle('rounded-2xl', isExpanded);
-        box.classList.toggle('max-w-none', !isExpanded);
-        box.classList.toggle('w-screen', !isExpanded);
-        box.classList.toggle('h-screen', !isExpanded);
-        box.classList.toggle('rounded-none', !isExpanded);
+        box.classList.toggle('max-w-5xl', isExpanded); box.classList.toggle('h-[92vh]', isExpanded); box.classList.toggle('rounded-2xl', isExpanded);
+        box.classList.toggle('max-w-none', !isExpanded); box.classList.toggle('w-screen', !isExpanded); box.classList.toggle('h-screen', !isExpanded); box.classList.toggle('rounded-none', !isExpanded);
       }
       syncFullscreenButtonLabel();
     }
-
     document.addEventListener('fullscreenchange', syncFullscreenButtonLabel);
 
     function openDocModal(rawUrl, title, jenis) {
-      const resolved = resolveDocumentUrls(rawUrl, jenis);
-      const meta = getFileVisualMeta(jenis, rawUrl);
+      const resolved = resolveDocumentUrls(rawUrl, jenis), meta = getFileVisualMeta(jenis, rawUrl);
       document.getElementById('docModalBadge').textContent = meta.label;
       document.getElementById('docModalBadge').className = `px-2 py-0.5 rounded ${meta.badge} text-white text-[10px] font-bold shrink-0`;
       document.getElementById('docModalTitle').textContent = title || 'Pratinjau Dokumen';
       document.getElementById('docDownloadBtn').href = resolved.downloadUrl;
-      const frame = document.getElementById('docModalFrame');
-      const img = document.getElementById('docModalImg');
+      const frame = document.getElementById('docModalFrame'), img = document.getElementById('docModalImg');
       if (resolved.isDirectImage && !resolved.previewUrl.includes('drive.google.com')) {
         frame.src = ''; frame.classList.add('hidden'); img.src = resolved.previewUrl; img.classList.remove('hidden');
       } else {
@@ -1028,8 +995,7 @@
       const box = document.getElementById('docModalBox');
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
       if (box) { box.classList.remove('max-w-none', 'w-screen', 'h-screen', 'rounded-none'); box.classList.add('max-w-5xl', 'h-[92vh]', 'rounded-2xl'); }
-      document.getElementById('docModalFrame').src = '';
-      document.getElementById('docModalImg').src = '';
+      document.getElementById('docModalFrame').src = ''; document.getElementById('docModalImg').src = '';
       document.getElementById('docModal').classList.add('hidden');
       syncFullscreenButtonLabel();
     }
@@ -1047,19 +1013,18 @@
     function getDomainLabel(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return 'Tautan bahan ajar'; } }
 
     function renderResourceCard(r) {
-      const rawUrl = (r.url || '').trim();
-      const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '#';
-      const ytId = extractYouTubeId(safeUrl);
-      const titleText = r.judul || getDomainLabel(safeUrl);
-      const title = escapeHtml(titleText);
-      const domain = escapeHtml(getDomainLabel(safeUrl));
+      const rawUrl = (r.url || '').trim(), safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '#';
+      const ytId = extractYouTubeId(safeUrl), titleText = r.judul || getDomainLabel(safeUrl);
+      const title = escapeHtml(titleText), domain = escapeHtml(getDomainLabel(safeUrl));
       if (ytId) {
         const thumb = `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`;
         return `
           <div class="w-56 rounded-xl border border-red-200 bg-white overflow-hidden shadow-sm hover:shadow transition flex flex-col">
             <button type="button" onclick='openYouTubeModal(${JSON.stringify(ytId)}, ${JSON.stringify(titleText)}, ${JSON.stringify(safeUrl)})' class="group text-left flex-1 flex flex-col">
               <div class="relative aspect-video w-full bg-slate-900 overflow-hidden">
-                <img src="${thumb}" alt="${title}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
+                <img src="${thumb}" alt="${title}" loading="lazy"
+                  onerror="this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center text-white text-xs font-bold\\'>▶ YouTube</div>'"
+                  class="w-full h-full object-cover group-hover:scale-105 transition duration-200" />
                 <span class="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">YOUTUBE</span>
                 <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-semibold">▶ Putar</span>
               </div>
@@ -1071,8 +1036,7 @@
             </div>
           </div>`;
       }
-      const meta = getFileVisualMeta(r.jenis, safeUrl);
-      const resolved = resolveDocumentUrls(safeUrl, r.jenis);
+      const meta = getFileVisualMeta(r.jenis, safeUrl), resolved = resolveDocumentUrls(safeUrl, r.jenis);
       const isImage = meta.label === 'FOTO' && safeUrl !== '#' && !safeUrl.includes('drive.google.com');
       return `
         <div class="w-56 rounded-xl border ${meta.border} ${meta.bg} overflow-hidden shadow-sm hover:shadow transition flex flex-col">
@@ -1129,7 +1093,6 @@
     });
 
     function showLoginError(msg) { const errEl = document.getElementById('loginError'); errEl.textContent = msg; errEl.classList.remove('hidden'); }
-
     function logout() {
       closeYouTubeModal(); closeDocModal();
       adminSelectedGuruNip = ''; siswaSelectedGuruKey = ''; currentUser = null;
