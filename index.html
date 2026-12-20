@@ -1,3 +1,5 @@
+index.html
+100%
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -230,6 +232,9 @@
                 Impor Excel Siswa (.xlsx/.csv)
                 <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importSiswaExcel(event)" />
               </label>
+              <button type="button" onclick="pushAllMasterToCloud()" class="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">
+                ☁ Kirim Master ke Appwrite
+              </button>
               <button type="button" onclick="resetGuruDefault()" class="px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold">
                 Reset Guru Bawaan
               </button>
@@ -455,13 +460,14 @@
     const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
     const DEFAULT_CLOUD = {
-  endpoint: 'https://sgp.cloud.appwrite.io/v1',
-  projectId: '6b27afbf000e4baa2ec7',
-  databaseId: '6b27b32900230d643c24',
-  colMeetings: '6b27b3e5001f137fbf2e',
-  colTeachers: '6b27b4b9003cd75c0dc0',
-  colStudents: '6b27b4f7002dc79fbddf'
-};
+      endpoint: 'https://sgp.cloud.appwrite.io/v1',
+      projectId: '6b27afbf000e4baa2ec7',
+      databaseId: '6b27b32900230d643c24',
+      colMeetings: '6b27b3e5001f137fbf2e',
+      colTeachers: '6b27b4b9003cd75c0dc0',
+      colStudents: '6b27b4f7002dc79fbddf'
+    };
+
     const DEFAULT_GURU = [
       { no: '1', nama: 'SENTOT HARDIONO, S.Pd', nip: '197012152000121001', mapel: 'IPA', kelasRaw: '9.1, 9.2, 9.3' },
       { no: '5', nama: 'RESI BISMA SARI, S.Pd', nip: '199407242019032004', mapel: 'BAHASA INDONESIA', kelasRaw: '7.1, 7.2, 7.3, 7.4' },
@@ -583,8 +589,12 @@
 
     function getCloudConfig() {
       const saved = loadJSON(STORAGE_KEYS.cloud, {});
+      const cleanEndpoint = String(saved.endpoint || DEFAULT_CLOUD.endpoint)
+        .trim()
+        .replace(/^\[(.*?)\]\(.*\)$/, '$1')
+        .trim();
       return {
-        endpoint: (saved.endpoint || DEFAULT_CLOUD.endpoint).trim(),
+        endpoint: cleanEndpoint || DEFAULT_CLOUD.endpoint,
         projectId: (saved.projectId || DEFAULT_CLOUD.projectId).trim(),
         databaseId: (saved.databaseId || DEFAULT_CLOUD.databaseId).trim(),
         colMeetings: (saved.colMeetings || DEFAULT_CLOUD.colMeetings).trim(),
@@ -684,12 +694,16 @@
           saveJSON(STORAGE_KEYS.guru, tDocs.map(r => ({
             no: r.no || '', nama: r.nama, nip: r.nip, mapel: r.mapel || '', kelasRaw: r.kelas_raw || ''
           })));
+        } else if (isAdmin() && getGuruList().length > DEFAULT_GURU.length) {
+          await syncMasterGuruToCloud(getGuruList(), false);
         }
 
         if (sDocs.length) {
           saveJSON(STORAGE_KEYS.siswa, sDocs.map(r => ({
             nisn: r.nisn, nama: r.nama, kelas: normClass(r.kelas), password: r.password || ''
           })));
+        } else if (isAdmin() && getSiswaList().length > DEFAULT_SISWA.length) {
+          await syncMasterSiswaToCloud(getSiswaList(), false);
         }
 
         badge.textContent = 'Appwrite Aktif ✓';
@@ -738,34 +752,72 @@
       }
     }
 
-    async function syncMasterGuruToCloud(list) {
-      if (!awDatabases) return;
+    async function syncMasterGuruToCloud(list, showAlert = false) {
+      initAppwrite();
+      if (!awDatabases) {
+        if (showAlert) alert('Appwrite belum terhubung.');
+        return false;
+      }
       const cfg = getCloudConfig();
+      const badge = document.getElementById('cloudBadge');
+      if (badge) badge.textContent = 'Mengunggah Data Guru...';
       try {
         const existing = await listAllDocuments(cfg.colTeachers);
         await Promise.all(existing.map(d => awDatabases.deleteDocument(cfg.databaseId, cfg.colTeachers, d.$id).catch(() => {})));
-        for (let i = 0; i < list.length; i++) {
-          const g = list[i];
-          await upsertDocument(cfg.colTeachers, `g_${g.nip}_${i + 1}`, {
-            no: g.no || '', nama: g.nama, nip: g.nip, mapel: g.mapel || '', kelas_raw: g.kelasRaw || ''
-          });
+        const chunkSize = 10;
+        for (let i = 0; i < list.length; i += chunkSize) {
+          const slice = list.slice(i, i + chunkSize);
+          await Promise.all(slice.map((g, idx) => {
+            const rowNum = i + idx + 1;
+            return upsertDocument(cfg.colTeachers, `g_${g.nip}_${rowNum}`, {
+              no: String(g.no || ''), nama: String(g.nama || ''), nip: String(g.nip || ''), mapel: String(g.mapel || ''), kelas_raw: String(g.kelasRaw || '')
+            });
+          }));
         }
+        if (badge) badge.textContent = 'Appwrite Aktif ✓';
+        if (showAlert) alert(`Berhasil mengirim ${list.length} baris data guru ke Appwrite Cloud!`);
+        return true;
       } catch (err) {
-        console.error(err);
+        console.error('Sync guru error:', err);
+        if (badge) badge.textContent = 'Gagal Sinkron Guru';
+        alert('Gagal mengirim data guru ke Appwrite: ' + (err.message || err));
+        return false;
       }
     }
 
-    async function syncMasterSiswaToCloud(list) {
-      if (!awDatabases) return;
+    async function syncMasterSiswaToCloud(list, showAlert = false) {
+      initAppwrite();
+      if (!awDatabases) {
+        if (showAlert) alert('Appwrite belum terhubung.');
+        return false;
+      }
       const cfg = getCloudConfig();
+      const badge = document.getElementById('cloudBadge');
+      if (badge) badge.textContent = 'Mengunggah Data Siswa...';
       try {
-        for (const s of list) {
-          await upsertDocument(cfg.colStudents, `s_${s.nisn}`, {
-            nisn: s.nisn, nama: s.nama, kelas: normClass(s.kelas), password: s.password || ''
-          });
+        const chunkSize = 15;
+        for (let i = 0; i < list.length; i += chunkSize) {
+          const slice = list.slice(i, i + chunkSize);
+          await Promise.all(slice.map(s => upsertDocument(cfg.colStudents, `s_${s.nisn}`, {
+            nisn: String(s.nisn || ''), nama: String(s.nama || ''), kelas: normClass(s.kelas), password: String(s.password || '')
+          })));
         }
+        if (badge) badge.textContent = 'Appwrite Aktif ✓';
+        if (showAlert) alert(`Berhasil mengirim ${list.length} data siswa ke Appwrite Cloud!`);
+        return true;
       } catch (err) {
-        console.error(err);
+        console.error('Sync siswa error:', err);
+        if (badge) badge.textContent = 'Gagal Sinkron Siswa';
+        alert('Gagal mengirim data siswa ke Appwrite: ' + (err.message || err));
+        return false;
+      }
+    }
+
+    async function pushAllMasterToCloud() {
+      if (!isAdmin()) return;
+      const gOk = await syncMasterGuruToCloud(getGuruList(), true);
+      if (gOk) {
+        await syncMasterSiswaToCloud(getSiswaList(), true);
       }
     }
 
@@ -1449,3 +1501,4 @@
   </script>
 </body>
 </html>
+Menampilkan index.html.
