@@ -21,8 +21,13 @@
   <div id="view-login" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-blue-950 via-blue-900 to-sky-700">
     <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
       <div class="bg-gradient-to-r from-blue-950 to-blue-800 p-6 text-white flex items-center gap-4">
-        <div class="w-12 h-12 rounded-xl bg-white/15 flex items-center justify-center text-2xl font-bold shrink-0">
-          13
+        <div class="w-14 h-14 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0 overflow-hidden p-1">
+          <img src="./logo-smpn13.png" alt="Logo SMPN 13 Bandar Lampung" class="school-logo w-full h-full object-contain" onerror="handleLogoError(this)" />
+          <svg class="school-logo-fallback hidden w-11 h-11" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <path d="M32 4L54 13V31C54 45.5 44.6 56.8 32 60C19.4 56.8 10 45.5 10 31V13L32 4Z" fill="#1D4ED8" stroke="#FACC15" stroke-width="3"/>
+            <path d="M18 24L32 17L46 24L32 31L18 24Z" fill="#FACC15"/>
+            <text x="32" y="45" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="800">13</text>
+          </svg>
         </div>
         <div>
           <p class="text-xs uppercase tracking-wider text-sky-200 font-semibold">SMP NEGERI 13 BANDAR LAMPUNG</p>
@@ -74,7 +79,14 @@
     <header class="bg-gradient-to-r from-blue-950 via-blue-900 to-blue-800 text-white shadow-md">
       <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center font-bold text-lg">🎓</div>
+          <div class="w-11 h-11 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0 overflow-hidden p-1">
+            <img src="./logo-smpn13.png" alt="Logo SMPN 13 Bandar Lampung" class="school-logo w-full h-full object-contain" onerror="handleLogoError(this)" />
+            <svg class="school-logo-fallback hidden w-9 h-9" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <path d="M32 4L54 13V31C54 45.5 44.6 56.8 32 60C19.4 56.8 10 45.5 10 31V13L32 4Z" fill="#1D4ED8" stroke="#FACC15" stroke-width="3"/>
+              <path d="M18 24L32 17L46 24L32 31L18 24Z" fill="#FACC15"/>
+              <text x="32" y="45" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="800">13</text>
+            </svg>
+          </div>
           <div>
             <div class="flex items-center gap-2">
               <span class="font-bold text-lg tracking-tight">SIPINTAR 13</span>
@@ -84,14 +96,18 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-3">
-          <div class="text-right">
+        <div class="flex items-center gap-2.5">
+          <div class="text-right mr-1">
             <p id="header-username" class="text-sm font-semibold leading-tight">Sentot Hardiono, S.Pd</p>
             <p id="header-subinfo" class="text-xs text-blue-200">ID: 197012152000121001 • SMPN 13 Bandar Lampung</p>
           </div>
           <button onclick="refreshAllData()" title="Sinkronkan Data"
             class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm">
             🔄
+          </button>
+          <button onclick="openConfigModal()" title="Pengaturan Appwrite (Database / Bucket ID)"
+            class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm">
+            ⚙️
           </button>
           <button onclick="logout()"
             class="px-3.5 py-2 rounded-lg bg-white/15 hover:bg-red-600 transition text-xs font-semibold">
@@ -193,6 +209,47 @@
       </section>
 
     </main>
+  </div>
+
+  <!-- MODAL: PENGATURAN APPWRITE -->
+  <div id="modal-config" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-blue-950 text-white flex justify-between items-center">
+        <h3 class="font-bold">Pengaturan ID Appwrite</h3>
+        <button onclick="closeModal('modal-config')" class="text-blue-200 hover:text-white text-lg">✕</button>
+      </div>
+      <form id="form-config" class="p-6 space-y-3 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Database ID</label>
+          <input type="text" id="cfg-db-id" required class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Storage Bucket ID</label>
+          <input type="text" id="cfg-bucket-id" required class="w-full border border-slate-300 rounded-xl px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Col Tugas</label>
+            <input type="text" id="cfg-col-assign" required class="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Col Kumpul</label>
+            <input type="text" id="cfg-col-sub" required class="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 uppercase mb-1">Col KBM</label>
+            <input type="text" id="cfg-col-meet" required class="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs" />
+          </div>
+        </div>
+        <div class="flex justify-between items-center pt-3">
+          <button type="button" onclick="resetConfigOverride()" class="text-xs text-slate-500 hover:underline">Reset Default</button>
+          <div class="flex gap-2">
+            <button type="button" onclick="closeModal('modal-config')" class="px-4 py-2 rounded-xl border border-slate-300">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-800 hover:bg-blue-900 text-white font-semibold">Simpan & Muat Ulang</button>
+          </div>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- MODAL: BUAT TUGAS BARU -->
@@ -367,10 +424,10 @@
     // =========================================================================
     // 1. KONFIGURASI APPWRITE (SESUAI PROJECT sipintar13)
     // =========================================================================
-    const APPWRITE_CONFIG = {
+    const DEFAULT_APPWRITE_CONFIG = {
       endpoint: 'https://sgp.cloud.appwrite.io/v1',
       projectId: '6b27afbf000e4baa2ec7',
-      databaseId: 'sipintar_db',
+      databaseId: 'sipintar_db', // Bisa diubah juga lewat tombol ⚙️ di navbar
       collections: {
         assignments: 'assignments',
         submissions: 'submissions',
@@ -379,6 +436,22 @@
       bucketId: 'tugas_files'
     };
 
+    function loadAppwriteConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('sipintar13_appwrite_cfg') || 'null');
+        if (!saved) return { ...DEFAULT_APPWRITE_CONFIG, collections: { ...DEFAULT_APPWRITE_CONFIG.collections } };
+        return {
+          ...DEFAULT_APPWRITE_CONFIG,
+          ...saved,
+          collections: { ...DEFAULT_APPWRITE_CONFIG.collections, ...(saved.collections || {}) }
+        };
+      } catch (_) {
+        return { ...DEFAULT_APPWRITE_CONFIG, collections: { ...DEFAULT_APPWRITE_CONFIG.collections } };
+      }
+    }
+
+    let APPWRITE_CONFIG = loadAppwriteConfig();
+
     const { Client, Databases, Storage, ID, Query } = Appwrite;
     const client = new Client()
       .setEndpoint(APPWRITE_CONFIG.endpoint)
@@ -386,6 +459,42 @@
 
     const databases = new Databases(client);
     const storage = new Storage(client);
+
+    function handleLogoError(img) {
+      img.classList.add('hidden');
+      const fallback = img.parentElement?.querySelector('.school-logo-fallback');
+      if (fallback) fallback.classList.remove('hidden');
+    }
+
+    function openConfigModal() {
+      document.getElementById('cfg-db-id').value = APPWRITE_CONFIG.databaseId;
+      document.getElementById('cfg-bucket-id').value = APPWRITE_CONFIG.bucketId;
+      document.getElementById('cfg-col-assign').value = APPWRITE_CONFIG.collections.assignments;
+      document.getElementById('cfg-col-sub').value = APPWRITE_CONFIG.collections.submissions;
+      document.getElementById('cfg-col-meet').value = APPWRITE_CONFIG.collections.meetings;
+      openModal('modal-config');
+    }
+
+    function resetConfigOverride() {
+      localStorage.removeItem('sipintar13_appwrite_cfg');
+      APPWRITE_CONFIG = loadAppwriteConfig();
+      closeModal('modal-config');
+      showToast('Konfigurasi Appwrite dikembalikan ke default.', 'info');
+      refreshAllData();
+    }
+
+    document.getElementById('form-config').addEventListener('submit', (e) => {
+      e.preventDefault();
+      APPWRITE_CONFIG.databaseId = document.getElementById('cfg-db-id').value.trim();
+      APPWRITE_CONFIG.bucketId = document.getElementById('cfg-bucket-id').value.trim();
+      APPWRITE_CONFIG.collections.assignments = document.getElementById('cfg-col-assign').value.trim();
+      APPWRITE_CONFIG.collections.submissions = document.getElementById('cfg-col-sub').value.trim();
+      APPWRITE_CONFIG.collections.meetings = document.getElementById('cfg-col-meet').value.trim();
+      localStorage.setItem('sipintar13_appwrite_cfg', JSON.stringify(APPWRITE_CONFIG));
+      closeModal('modal-config');
+      showToast('ID Appwrite disimpan. Memuat ulang data...', 'success');
+      refreshAllData();
+    });
 
     // =========================================================================
     // 2. DATA ROMBEL & STATE APLIKASI
@@ -578,7 +687,7 @@
     }
 
     // =========================================================================
-    // 6. SINKRONISASI DATABASE APPWRITE (TUGAS, PENGUMPULAN, PERTEMUAN KBM)
+    // 6. SINKRONISASI DATABASE APPWRITE
     // =========================================================================
     async function refreshAllData() {
       await Promise.all([loadAssignmentsAndSubmissions(), loadMeetings(false)]);
@@ -637,12 +746,7 @@
           APPWRITE_CONFIG.databaseId,
           APPWRITE_CONFIG.collections.assignments,
           ID.unique(),
-          {
-            mapel,
-            kelas,
-            judul,
-            guru: currentUser.name
-          }
+          { mapel, kelas, judul, guru: currentUser.name }
         );
         closeModal('modal-tugas');
         document.getElementById('tugas-judul').value = '';
@@ -851,7 +955,7 @@
                   ${mySub.fileName ? `
                     <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-slate-200 text-xs">
                       <span>📎 <strong>${mySub.fileName}</strong> (${formatBytes(mySub.fileSize)})</span>
-                      ${fileUrl ? `<a href="${fileUrl}" target="_blank" class="text-blue-700 font-semibold hover:underline">Lihat File</a>` : `<span class="text-slate-400 italic">File dibersihkan (nilai aman)</span>`}
+                      ${fileUrl ? `<a href="${fileUrl}" target="_blank" class="text-blue-700 font-semibold hover:underline">Lihat File</a>` : `<span class="text-slate-400 italic">File dihapus (nilai aman)</span>`}
                     </div>` : ''}
                   ${mySub.status === 'Sudah Dinilai' ? `
                     <div class="pt-1 text-xs text-slate-700">
@@ -875,7 +979,6 @@
             </div>`;
         }
 
-        // TAMPILAN GURU / ADMIN
         const cleanableCount = subs.filter(s => s.status === 'Sudah Dinilai' && s.fileId).length;
         return `
           <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
@@ -978,16 +1081,7 @@
           APPWRITE_CONFIG.databaseId,
           APPWRITE_CONFIG.collections.meetings,
           ID.unique(),
-          {
-            mapel,
-            tanggal,
-            pertemuanKe,
-            kelas,
-            judul,
-            deskripsi,
-            linkMateri,
-            guru: currentUser.name
-          }
+          { mapel, tanggal, pertemuanKe, kelas, judul, deskripsi, linkMateri, guru: currentUser.name }
         );
 
         closeModal('modal-pertemuan');
