@@ -6,459 +6,358 @@
   <title>SIPINTAR 13 - LMS SMP Negeri 13 Bandar Lampung</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/appwrite@16.0.2"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-    body { font-family: 'Plus Jakarta Sans', sans-serif; }
-    .glass-card { background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(10px); }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #f1f5f9; }
-    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    .fade-in { animation: fadeIn 0.2s ease-in-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+<body class="bg-slate-100 text-slate-800 min-h-screen">
 
   <!-- TOAST NOTIFICATION -->
-  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
 
-  <!-- LOGIN VIEW -->
-  <section id="login-view" class="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-950 to-sky-900 p-4">
-    <div class="w-full max-w-md glass-card rounded-2xl shadow-2xl border border-white/20 p-6 sm:p-8">
-      <div class="text-center mb-6">
-        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-blue-800 to-sky-500 text-white shadow-lg mb-3">
-          <i data-lucide="graduation-cap" class="w-9 h-9"></i>
+  <!-- VIEW: LOGIN -->
+  <div id="view-login" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-blue-950 via-blue-900 to-sky-700">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-950 to-blue-800 p-6 text-white flex items-center gap-4">
+        <div class="w-12 h-12 rounded-xl bg-white/15 flex items-center justify-center text-2xl font-bold shrink-0">
+          13
         </div>
-        <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">SIPINTAR 13</h1>
-        <p class="text-xs sm:text-sm text-slate-500 font-medium mt-1">Sistem Pembelajaran Terintegrasi • SMP Negeri 13 Bandar Lampung</p>
-      </div>
-
-      <!-- Role Switcher -->
-      <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1.5 rounded-xl mb-5">
-        <button type="button" onclick="setLoginRole('siswa')" id="role-btn-siswa" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-blue-800 text-white shadow-sm transition">
-          Siswa
-        </button>
-        <button type="button" onclick="setLoginRole('guru')" id="role-btn-guru" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
-          Guru
-        </button>
-        <button type="button" onclick="setLoginRole('admin')" id="role-btn-admin" class="py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
-          Admin
-        </button>
-      </div>
-
-      <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
         <div>
-          <label id="login-id-label" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">NISN Siswa</label>
-          <input type="text" id="login-id" required placeholder="Masukkan NISN Anda..."
-            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-medium transition" />
+          <p class="text-xs uppercase tracking-wider text-sky-200 font-semibold">SMP NEGERI 13 BANDAR LAMPUNG</p>
+          <h1 class="text-xl font-bold leading-tight">SIPINTAR 13 LMS</h1>
+          <p class="text-xs text-blue-200 mt-0.5">Jl. Marga No. 57, Beringin Raya, Kemiling</p>
         </div>
+      </div>
 
-        <div id="login-name-group">
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Nama Lengkap</label>
-          <input type="text" id="login-name" required placeholder="Masukkan Nama Lengkap..."
-            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-medium transition" />
-        </div>
-
-        <div id="login-class-group">
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Kelas</label>
-          <select id="login-class" class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-medium bg-white transition">
+      <form id="form-login" class="p-6 space-y-4">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">Peran Pengguna</label>
+          <select id="login-role" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none">
+            <option value="SISWA">Siswa (NISN)</option>
+            <option value="GURU">Guru (NIP / ID)</option>
+            <option value="ADMIN">Admin Sekolah</option>
           </select>
         </div>
 
-        <div id="login-pass-group" class="hidden">
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Kode Akses / Password</label>
-          <input type="password" id="login-pass" placeholder="Masukkan kode akses..."
-            class="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-medium transition" />
-          <p class="text-[11px] text-slate-400 mt-1">Default demo: Guru (<code class="text-slate-600">guru13</code>) • Admin (<code class="text-slate-600">admin13</code>)</p>
+        <div>
+          <label id="label-userid" class="block text-sm font-semibold text-slate-700 mb-1">NISN</label>
+          <input type="text" id="login-userid" required placeholder="Masukkan NISN"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none" />
         </div>
 
-        <button type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-blue-900 to-sky-600 hover:from-blue-800 hover:to-sky-500 text-white font-bold text-sm shadow-lg shadow-blue-900/20 transition flex items-center justify-center gap-2">
-          <i data-lucide="log-in" class="w-4 h-4"></i>
-          <span>Masuk ke SIPINTAR 13</span>
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">Kata Sandi</label>
+          <input type="password" id="login-password" required placeholder="Masukkan kata sandi"
+            class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+        </div>
+
+        <button type="submit"
+          class="w-full bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2.5 rounded-xl transition shadow-md">
+          Masuk ke SIPINTAR 13
         </button>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-600 space-y-1">
+          <p class="font-semibold text-slate-700">Akun demo:</p>
+          <p>• Siswa: <code class="bg-slate-200 px-1 rounded">0114829101</code> / <code class="bg-slate-200 px-1 rounded">0114829101</code></p>
+          <p>• Guru: <code class="bg-slate-200 px-1 rounded">197012152000121001</code> / <code class="bg-slate-200 px-1 rounded">197012152000121001</code></p>
+          <p>• Admin: <code class="bg-slate-200 px-1 rounded">admin</code> / <code class="bg-slate-200 px-1 rounded">admin13</code></p>
+        </div>
       </form>
-
-      <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-        <span id="cloud-status-badge" class="inline-flex items-center gap-1.5 font-medium">
-          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          Appwrite Cloud Terhubung
-        </span>
-        <button type="button" onclick="openSettingsModal()" class="text-blue-700 hover:underline font-semibold inline-flex items-center gap-1">
-          <i data-lucide="settings" class="w-3.5 h-3.5"></i> Pengaturan ID
-        </button>
-      </div>
     </div>
-  </section>
+  </div>
 
-  <!-- MAIN APP VIEW -->
-  <div id="app-view" class="hidden flex-1 flex flex-col">
+  <!-- VIEW: MAIN APP -->
+  <div id="view-app" class="hidden min-h-screen flex flex-col">
     <!-- TOP NAVBAR -->
-    <header class="bg-gradient-to-r from-slate-900 via-blue-950 to-sky-900 text-white sticky top-0 z-30 shadow-md">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <header class="bg-gradient-to-r from-blue-950 via-blue-900 to-blue-800 text-white shadow-md">
+      <div class="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-sky-300">
-            <i data-lucide="graduation-cap" class="w-6 h-6"></i>
-          </div>
+          <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center font-bold text-lg">🎓</div>
           <div>
             <div class="flex items-center gap-2">
-              <span class="font-extrabold tracking-tight text-base sm:text-lg">SIPINTAR 13</span>
-              <span id="user-role-badge" class="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-200 border border-sky-400/30">SISWA</span>
+              <span class="font-bold text-lg tracking-tight">SIPINTAR 13</span>
+              <span id="badge-role" class="text-[11px] font-bold px-2 py-0.5 rounded bg-sky-500/30 border border-sky-300/40 uppercase">GURU</span>
             </div>
-            <p class="text-[11px] text-sky-200/80 hidden sm:block">SMP Negeri 13 Bandar Lampung</p>
+            <p class="text-xs text-blue-200">SMP Negeri 13 Bandar Lampung</p>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 sm:gap-3">
-          <div class="text-right hidden md:block">
-            <p id="user-display-name" class="text-sm font-bold leading-tight">-</p>
-            <p id="user-display-meta" class="text-[11px] text-sky-200/80">-</p>
+        <div class="flex items-center gap-3">
+          <div class="text-right">
+            <p id="header-username" class="text-sm font-semibold leading-tight">Sentot Hardiono, S.Pd</p>
+            <p id="header-subinfo" class="text-xs text-blue-200">ID: 197012152000121001 • SMPN 13 Bandar Lampung</p>
           </div>
-          <button onclick="syncAllFromCloud(true)" title="Sinkronkan Data Cloud" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-sky-100 transition">
-            <i data-lucide="refresh-cw" id="sync-icon" class="w-4 h-4"></i>
+          <button onclick="refreshAllData()" title="Sinkronkan Data"
+            class="p-2 rounded-lg bg-white/10 hover:bg-white/20 transition text-sm">
+            🔄
           </button>
-          <button onclick="openSettingsModal()" title="Pengaturan Appwrite" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-sky-100 transition">
-            <i data-lucide="settings" class="w-4 h-4"></i>
-          </button>
-          <button onclick="handleLogout()" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-rose-100 text-xs font-bold inline-flex items-center gap-1.5 transition">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-            <span class="hidden sm:inline">Keluar</span>
+          <button onclick="logout()"
+            class="px-3.5 py-2 rounded-lg bg-white/15 hover:bg-red-600 transition text-xs font-semibold">
+            Keluar
           </button>
         </div>
       </div>
 
       <!-- NAVIGATION TABS -->
-      <nav class="bg-slate-950/40 border-t border-white/10 overflow-x-auto">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 sm:gap-2 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap">
-          <button onclick="switchTab('dashboard')" id="tab-btn-dashboard" class="tab-btn px-3.5 py-2 rounded-lg bg-sky-500 text-white shadow-sm inline-flex items-center gap-2 transition">
-            <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Beranda
-          </button>
-          <button onclick="switchTab('tugas')" id="tab-btn-tugas" class="tab-btn px-3.5 py-2 rounded-lg text-sky-100/80 hover:bg-white/10 inline-flex items-center gap-2 transition">
-            <i data-lucide="folder-up" class="w-4 h-4"></i> Tugas & Pengumpulan
-          </button>
-          <button onclick="switchTab('pertemuan')" id="tab-btn-pertemuan" class="tab-btn px-3.5 py-2 rounded-lg text-sky-100/80 hover:bg-white/10 inline-flex items-center gap-2 transition">
-            <i data-lucide="book-open" class="w-4 h-4"></i> Materi & Pertemuan
-          </button>
-        </div>
-      </nav>
+      <div class="max-w-7xl mx-auto px-4 pb-3 flex flex-wrap gap-2">
+        <button onclick="switchTab('beranda')" id="tab-btn-beranda"
+          class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition bg-white/10 text-blue-100 hover:bg-white/20">
+          Beranda
+        </button>
+        <button onclick="switchTab('tugas')" id="tab-btn-tugas"
+          class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition bg-sky-500 text-white shadow">
+          Tugas & Pengumpulan
+        </button>
+        <button onclick="switchTab('materi')" id="tab-btn-materi"
+          class="tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition bg-white/10 text-blue-100 hover:bg-white/20">
+          Materi & Pertemuan
+        </button>
+      </div>
     </header>
 
-    <!-- MAIN CONTENT CONTAINER -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 space-y-6">
 
-      <!-- TAB: DASHBOARD -->
-      <section id="tab-dashboard" class="space-y-6">
-        <div class="bg-gradient-to-r from-blue-900 to-sky-700 rounded-2xl p-6 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p class="text-xs uppercase tracking-wider text-sky-200 font-bold">Selamat Datang di Portal Akademik</p>
-            <h2 id="welcome-title" class="text-xl sm:text-2xl font-extrabold mt-1">Halo, Pengguna!</h2>
-            <p id="welcome-subtitle" class="text-xs sm:text-sm text-sky-100/90 mt-1">Kelola tugas, materi pembelajaran, dan pengumpulan file langsung dari perangkat Anda.</p>
-          </div>
-          <button onclick="switchTab('tugas')" class="self-start sm:self-center px-4 py-2.5 rounded-xl bg-white text-blue-950 font-bold text-xs sm:text-sm shadow hover:bg-sky-50 inline-flex items-center gap-2 transition">
-            <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-700"></i>
-            <span>Buka Tugas & Pengumpulan</span>
-          </button>
-        </div>
-
-        <!-- STATS CARDS -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div class="flex items-center justify-between text-slate-500 mb-2">
-              <span class="text-xs font-bold uppercase">Total Tugas</span>
-              <i data-lucide="clipboard-list" class="w-4 h-4 text-blue-600"></i>
+      <!-- TAB 1: BERANDA -->
+      <section id="tab-beranda" class="hidden space-y-6 fade-in">
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+          <h2 class="text-lg font-bold text-slate-800">Ringkasan Akademik SIPINTAR 13</h2>
+          <p class="text-sm text-slate-500 mt-1">Platform Pembelajaran Digital Terpadu SMP Negeri 13 Bandar Lampung (30 Rombel: Kelas 7.1–9.10).</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-5">
+            <div class="bg-blue-50 border border-blue-100 rounded-xl p-4">
+              <p class="text-xs font-semibold text-blue-700 uppercase">Total Tugas Aktif</p>
+              <p id="stat-tugas" class="text-2xl font-bold text-blue-950 mt-1">0</p>
             </div>
-            <p id="stat-total-tasks" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</p>
-            <p class="text-[11px] text-slate-400 mt-1">Terdaftar di kelas aktif</p>
-          </div>
-          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div class="flex items-center justify-between text-slate-500 mb-2">
-              <span class="text-xs font-bold uppercase">Terkumpul</span>
-              <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i>
+            <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-4">
+              <p class="text-xs font-semibold text-emerald-700 uppercase">Total Pengumpulan Masuk</p>
+              <p id="stat-sub" class="text-2xl font-bold text-emerald-950 mt-1">0</p>
             </div>
-            <p id="stat-submitted" class="text-2xl sm:text-3xl font-extrabold text-emerald-600">0</p>
-            <p class="text-[11px] text-slate-400 mt-1">Bukti & file masuk</p>
-          </div>
-          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div class="flex items-center justify-between text-slate-500 mb-2">
-              <span class="text-xs font-bold uppercase">Sudah Dinilai</span>
-              <i data-lucide="award" class="w-4 h-4 text-amber-500"></i>
+            <div class="bg-amber-50 border border-amber-100 rounded-xl p-4">
+              <p class="text-xs font-semibold text-amber-700 uppercase">Agenda & Pertemuan KBM</p>
+              <p id="stat-meetings" class="text-2xl font-bold text-amber-950 mt-1">0</p>
             </div>
-            <p id="stat-graded" class="text-2xl sm:text-3xl font-extrabold text-amber-600">0</p>
-            <p class="text-[11px] text-slate-400 mt-1">Siap dibersihkan filenya</p>
-          </div>
-          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div class="flex items-center justify-between text-slate-500 mb-2">
-              <span class="text-xs font-bold uppercase">File Sementara</span>
-              <i data-lucide="hard-drive" class="w-4 h-4 text-sky-600"></i>
-            </div>
-            <p id="stat-active-files" class="text-2xl sm:text-3xl font-extrabold text-sky-700">0</p>
-            <p class="text-[11px] text-slate-400 mt-1">Tersimpan di Appwrite Bucket</p>
-          </div>
-        </div>
-
-        <!-- INFO WORKFLOW PENYIMPANAN SEMENTARA -->
-        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3">
-          <i data-lucide="info" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
-          <div class="text-xs sm:text-sm text-amber-900 space-y-1">
-            <p class="font-bold">Kebijakan Penyimpanan Sementara File Tugas HP</p>
-            <p class="text-amber-800/90 leading-relaxed">
-              Foto yang diunggah dari HP siswa otomatis dikompresi agar hemat kuota dan cepat terkirim. Setelah guru memeriksa dan memberi nilai, guru dapat menekan tombol <strong>Hapus Massal File Sudah Dinilai</strong> sehingga ruang penyimpanan cloud kembali lega tanpa menghilangkan riwayat nilai dan bukti pengumpulan siswa.
-            </p>
           </div>
         </div>
       </section>
 
-      <!-- TAB: TUGAS & PENGUMPULAN -->
-      <section id="tab-tugas" class="hidden space-y-6">
-        <!-- Toolbar Atas -->
-        <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <!-- TAB 2: TUGAS & PENGUMPULAN -->
+      <section id="tab-tugas" class="space-y-6 fade-in">
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Tugas & Pengumpulan File HP</h2>
-            <p class="text-xs sm:text-sm text-slate-500">Mendukung Foto/Kamera HP (kompresi otomatis), Word (.doc/.docx), PPT (.ppt/.pptx), & PDF.</p>
+            <h2 class="text-lg font-bold text-slate-800">Tugas & Pengumpulan File HP</h2>
+            <p class="text-sm text-slate-500 mt-0.5">Mendukung Foto/Kamera HP (kompresi otomatis), Word (.doc/.docx), PPT (.ppt/.pptx), & PDF.</p>
           </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <!-- Filter Kelas -->
-            <select id="filter-task-class" onchange="renderTasks()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold bg-slate-50 text-slate-700 outline-none">
-              <option value="ALL">Semua Kelas</option>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <select id="filter-kelas-tugas" onchange="renderAssignments()"
+              class="border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-medium bg-white focus:ring-2 focus:ring-blue-600 focus:outline-none">
             </select>
-
-            <!-- Tombol Guru/Admin -->
-            <button id="btn-new-task" onclick="openNewTaskModal()" class="hidden px-4 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-1.5 transition">
-              <i data-lucide="plus-circle" class="w-4 h-4"></i> Buat Tugas Baru
+            <button id="btn-buat-tugas" onclick="openModal('modal-tugas')"
+              class="hidden bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow transition">
+              + Buat Tugas Baru
             </button>
-
-            <button id="btn-bulk-clean" onclick="bulkDeleteGradedFiles()" class="hidden px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-1.5 transition">
-              <i data-lucide="trash-2" class="w-4 h-4"></i> Hapus Massal File Sudah Dinilai
+            <button id="btn-hapus-massal" onclick="bulkCleanGradedFiles()"
+              class="hidden bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow transition">
+              🗑️ Hapus Massal File Sudah Dinilai
             </button>
           </div>
         </div>
 
-        <!-- Daftar Tugas -->
-        <div id="tasks-list-container" class="grid grid-cols-1 gap-5">
-          <!-- Diisi via JavaScript -->
-        </div>
+        <div id="list-assignments" class="space-y-4"></div>
       </section>
 
-      <!-- TAB: MATERI & PERTEMUAN -->
-      <section id="tab-pertemuan" class="hidden space-y-6">
-        <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <!-- TAB 3: MATERI & PERTEMUAN KBM -->
+      <section id="tab-materi" class="hidden space-y-6 fade-in">
+        <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Materi & Agenda Pertemuan</h2>
-            <p class="text-xs sm:text-sm text-slate-500">Tersinkronisasi dengan koleksi <code class="text-blue-700 font-semibold">meetings</code> di Appwrite.</p>
+            <h2 class="text-lg font-bold text-slate-800">Materi & Agenda Pertemuan KBM</h2>
+            <p class="text-sm text-slate-500 mt-0.5">Jadwal pertemuan kelas, ringkasan materi ajar, dan tautan bahan belajar digital.</p>
           </div>
-          <button onclick="syncMeetingsFromCloud()" class="px-4 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition">
-            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Muat Ulang Materi
-          </button>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <select id="filter-kelas-materi" onchange="renderMeetings()"
+              class="border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-medium bg-white focus:ring-2 focus:ring-blue-600 focus:outline-none">
+            </select>
+            <button id="btn-tambah-pertemuan" onclick="openModal('modal-pertemuan')"
+              class="hidden bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow transition">
+              + Tambah Pertemuan KBM
+            </button>
+            <button onclick="loadMeetings(true)"
+              class="border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold px-4 py-2 rounded-xl transition">
+              🔄 Muat Ulang Materi
+            </button>
+          </div>
         </div>
 
-        <div id="meetings-list-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
-            Memuat data pertemuan dari Appwrite...
-          </div>
-        </div>
+        <div id="list-meetings" class="space-y-4"></div>
       </section>
 
     </main>
   </div>
 
-  <!-- MODAL: BUAT TUGAS BARU (GURU/ADMIN) -->
-  <div id="modal-new-task" class="fixed inset-0 z-40 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-lg font-extrabold text-slate-900">Buat Tugas Baru</h3>
-        <button onclick="closeModal('modal-new-task')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+  <!-- MODAL: BUAT TUGAS BARU -->
+  <div id="modal-tugas" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-blue-950 text-white flex justify-between items-center">
+        <h3 class="font-bold">Buat Tugas Baru</h3>
+        <button onclick="closeModal('modal-tugas')" class="text-blue-200 hover:text-white text-lg">✕</button>
       </div>
-      <form onsubmit="handleCreateTask(event)" class="space-y-4">
+      <form id="form-buat-tugas" class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Mata Pelajaran</label>
+            <input type="text" id="tugas-mapel" value="IPA" required
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kelas Tujuan</label>
+            <select id="tugas-kelas" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"></select>
+          </div>
+        </div>
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Judul Tugas / LKPD</label>
-          <input type="text" id="new-task-title" required placeholder="Contoh: Laporan Praktikum Sistem Reproduksi"
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-600 outline-none text-sm" />
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Mata Pelajaran</label>
-            <input type="text" id="new-task-mapel" value="IPA" required
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-600 outline-none text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Kelas Target</label>
-            <select id="new-task-class" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-600 outline-none text-sm bg-white">
-            </select>
-          </div>
-        </div>
-        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3 text-xs text-sky-900">
-          Siswa dapat langsung memilih foto dari kamera/galeri HP atau dokumen Word/PPT/PDF saat mengumpulkan tugas ini.
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Judul / Instruksi Tugas</label>
+          <textarea id="tugas-judul" rows="3" required placeholder="Contoh: Kerjakan LKPD Sistem Koordinasi halaman 12, foto lalu unggah di sini."
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"></textarea>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeModal('modal-new-task')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs sm:text-sm font-bold hover:bg-slate-50">
-            Batal
-          </button>
-          <button type="submit" id="btn-submit-new-task" class="px-5 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs sm:text-sm font-bold shadow">
-            Simpan & Publikasikan
-          </button>
+          <button type="button" onclick="closeModal('modal-tugas')" class="px-4 py-2 rounded-xl border border-slate-300 text-sm">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold">Terbitkan Tugas</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: KUMPULKAN TUGAS VIA HP (SISWA) -->
-  <div id="modal-submit-task" class="fixed inset-0 z-40 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+  <!-- MODAL: UNGGAH TUGAS SISWA -->
+  <div id="modal-upload" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-start">
         <div>
-          <span class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Unggah Tugas Siswa</span>
-          <h3 id="submit-modal-task-title" class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">-</h3>
+          <p class="text-xs font-bold text-blue-700 uppercase">UNGGAH TUGAS SISWA</p>
+          <h3 id="upload-modal-title" class="font-bold text-slate-800 mt-0.5">Judul Tugas</h3>
         </div>
-        <button onclick="closeModal('modal-submit-task')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+        <button onclick="closeModal('modal-upload')" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
       </div>
-
-      <form onsubmit="handleStudentUpload(event)" class="space-y-4">
-        <input type="hidden" id="submit-task-id" />
-
-        <!-- Area Pilih File HP -->
+      <form id="form-upload-tugas" class="p-6 space-y-4 overflow-y-auto">
+        <input type="hidden" id="upload-assignment-id" />
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Pilih Foto (Kamera/Galeri) atau File (Word/PPT/PDF)</label>
-          <label for="student-file-input" class="flex flex-col items-center justify-center w-full p-5 border-2 border-dashed border-sky-300 hover:border-blue-600 bg-sky-50/50 hover:bg-sky-50 rounded-2xl cursor-pointer transition text-center">
-            <div class="w-12 h-12 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center mb-2">
-              <i data-lucide="camera" class="w-6 h-6"></i>
-            </div>
-            <p class="text-xs sm:text-sm font-bold text-slate-800">Ketuk untuk Ambil Foto atau Pilih File</p>
-            <p class="text-[11px] text-slate-500 mt-1">Format: JPG, PNG, WEBP, DOC, DOCX, PPT, PPTX, PDF (Maks 10 MB)</p>
-            <input id="student-file-input" type="file" accept="image/*,.doc,.docx,.ppt,.pptx,.pdf" onchange="previewSelectedFile(this)" class="hidden" />
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-2">PILIH FOTO (KAMERA/GALERI) ATAU FILE (WORD/PPT/PDF)</label>
+          <label class="border-2 border-dashed border-sky-300 hover:border-blue-600 bg-sky-50/40 rounded-2xl p-6 flex flex-col items-center justify-center cursor-pointer transition text-center">
+            <span class="text-3xl mb-2">📷</span>
+            <span class="text-sm font-semibold text-slate-800">Ketuk untuk Ambil Foto atau Pilih File</span>
+            <span class="text-xs text-slate-500 mt-1">Format: JPG, PNG, WEBP, DOC, DOCX, PPT, PPTX, PDF (Maks 10 MB)</span>
+            <input type="file" id="upload-file-input" accept="image/*,.doc,.docx,.ppt,.pptx,.pdf" class="hidden" onchange="handleFileSelect(event)" />
           </label>
-
-          <!-- Preview File Terpilih -->
-          <div id="selected-file-preview" class="hidden mt-3 p-3 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <i data-lucide="file-check-2" class="w-5 h-5 text-emerald-600 shrink-0"></i>
-              <div class="min-w-0">
-                <p id="selected-file-name" class="text-xs font-bold text-slate-800 truncate">-</p>
-                <p id="selected-file-size" class="text-[11px] text-slate-500">-</p>
-              </div>
+          <div id="upload-file-preview" class="hidden mt-3 p-3 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between text-xs">
+            <div>
+              <p id="preview-file-name" class="font-bold text-slate-800">file.jpg</p>
+              <p id="preview-file-info" class="text-slate-500">0 KB</p>
             </div>
-            <button type="button" onclick="clearSelectedFile()" class="text-xs text-rose-600 font-bold hover:underline shrink-0">Hapus</button>
+            <button type="button" onclick="clearSelectedFile()" class="text-rose-600 font-semibold hover:underline">Hapus</button>
           </div>
         </div>
-
-        <!-- Catatan / Tautan Cadangan -->
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Catatan / Tautan Google Drive (Opsional)</label>
-          <textarea id="student-note-input" rows="2" placeholder="Tulis keterangan singkat atau tempel link Google Drive jika perlu..."
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-600 outline-none text-sm"></textarea>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">CATATAN / TAUTAN GOOGLE DRIVE (OPSIONAL)</label>
+          <textarea id="upload-note" rows="2" placeholder="Tulis keterangan singkat atau tempel link Google Drive jika perlu..."
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"></textarea>
         </div>
-
-        <!-- Progress Upload -->
-        <div id="upload-progress-box" class="hidden space-y-1.5">
-          <div class="flex justify-between text-xs font-semibold text-blue-800">
-            <span id="upload-progress-label">Mengompresi & mengunggah file...</span>
-            <span id="upload-progress-pct">50%</span>
-          </div>
-          <div class="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
-            <div id="upload-progress-bar" class="h-full bg-blue-700 transition-all duration-300" style="width: 50%"></div>
-          </div>
-        </div>
-
-        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-[11px] text-amber-900">
-          <strong>Catatan:</strong> File tugas di server bersifat sementara dan akan dibersihkan guru setelah dinilai. Simpan salinan file asli di HP Anda.
-        </div>
-
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeModal('modal-submit-task')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs sm:text-sm font-bold hover:bg-slate-50">
-            Batal
-          </button>
-          <button type="submit" id="btn-do-upload" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow inline-flex items-center gap-2">
-            <i data-lucide="send" class="w-4 h-4"></i> Kirim Tugas
+          <button type="button" onclick="closeModal('modal-upload')" class="px-4 py-2 rounded-xl border border-slate-300 text-sm">Batal</button>
+          <button type="submit" id="btn-submit-upload" class="px-5 py-2 rounded-xl bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold">
+            Kirim & Kumpulkan Tugas
           </button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: INPUT NILAI GURU -->
-  <div id="modal-grade-submission" class="fixed inset-0 z-40 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div>
-          <span class="text-[11px] font-bold uppercase tracking-wider text-amber-600">Penilaian Tugas</span>
-          <h3 id="grade-student-name" class="text-base font-extrabold text-slate-900">-</h3>
-        </div>
-        <button onclick="closeModal('modal-grade-submission')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+  <!-- MODAL: BERI NILAI GURU -->
+  <div id="modal-nilai" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-blue-950 text-white flex justify-between items-center">
+        <h3 class="font-bold">Penilaian Tugas Siswa</h3>
+        <button onclick="closeModal('modal-nilai')" class="text-blue-200 hover:text-white text-lg">✕</button>
       </div>
-      <form onsubmit="handleSaveGrade(event)" class="space-y-4">
-        <input type="hidden" id="grade-task-id" />
-        <input type="hidden" id="grade-student-id" />
+      <form id="form-nilai" class="p-6 space-y-4">
+        <input type="hidden" id="nilai-sub-id" />
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Nilai (0 - 100)</label>
-          <input type="number" id="grade-score-input" min="0" max="100" required placeholder="Contoh: 88"
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-600 outline-none text-base font-bold" />
+          <p id="nilai-siswa-info" class="text-sm font-semibold text-slate-700">Siswa</p>
         </div>
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Komentar / Umpan Balik Guru</label>
-          <textarea id="grade-feedback-input" rows="2" placeholder="Contoh: Pekerjaan rapi dan lengkap, pertahankan!"
-            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-blue-600 outline-none text-sm"></textarea>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nilai (0 - 100)</label>
+          <input type="number" id="nilai-angka" min="0" max="100" required
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Umpan Balik / Catatan Guru</label>
+          <textarea id="nilai-feedback" rows="2" placeholder="Contoh: Bagus, jawaban lengkap dan rapi."
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"></textarea>
         </div>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeModal('modal-grade-submission')" class="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs sm:text-sm font-bold">
-            Batal
-          </button>
-          <button type="submit" id="btn-save-grade" class="px-5 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-xs sm:text-sm font-bold shadow">
-            Simpan Nilai
-          </button>
+          <button type="button" onclick="closeModal('modal-nilai')" class="px-4 py-2 rounded-xl border border-slate-300 text-sm">Batal</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-semibold">Simpan Nilai</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL: PENGATURAN APPWRITE -->
-  <div id="modal-settings" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-lg font-extrabold text-slate-900">Konfigurasi Appwrite Cloud</h3>
-        <button onclick="closeModal('modal-settings')" class="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
+  <!-- MODAL: TAMBAH PERTEMUAN KBM -->
+  <div id="modal-pertemuan" class="hidden fixed inset-0 z-40 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+      <div class="px-6 py-4 bg-blue-950 text-white flex justify-between items-center">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-sky-200 font-semibold">AGENDA & BAHAN AJAR</p>
+          <h3 class="font-bold">Tambah Pertemuan KBM</h3>
+        </div>
+        <button onclick="closeModal('modal-pertemuan')" class="text-blue-200 hover:text-white text-lg">✕</button>
       </div>
-      <form onsubmit="saveAppwriteConfig(event)" class="space-y-3 text-xs sm:text-sm">
+      <form id="form-pertemuan" class="p-6 space-y-4 overflow-y-auto">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Mata Pelajaran</label>
+            <input type="text" id="kbm-mapel" value="IPA" required
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tanggal KBM</label>
+            <input type="date" id="kbm-tanggal" required
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Pertemuan Ke-</label>
+            <input type="text" id="kbm-ke" placeholder="Contoh: Pertemuan 1"
+              class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+          </div>
+        </div>
+
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Endpoint</label>
-          <input type="text" id="cfg-endpoint" required class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs" />
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Kelas Tujuan (Bisa pisahkan koma)</label>
+          <input type="text" id="kbm-kelas" value="9.1" required placeholder="Contoh: 9.1 atau 9.1, 9.2, 9.3"
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Project ID</label>
-            <input type="text" id="cfg-project" required class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Database ID</label>
-            <input type="text" id="cfg-database" required class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs" />
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Collection ID (Assignments)</label>
-            <input type="text" id="cfg-assignments" required class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Bucket ID (Tugas Siswa)</label>
-            <input type="text" id="cfg-bucket" required class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs" />
-          </div>
-        </div>
+
         <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Collection ID (Meetings)</label>
-          <input type="text" id="cfg-meetings" required class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs" />
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Topik / Judul Materi KBM</label>
+          <input type="text" id="kbm-judul" required placeholder="Contoh: Bab 2 - Sistem Koordinasi Manusia (Sel Saraf)"
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
         </div>
-        <div class="flex justify-between items-center pt-3 border-t border-slate-100">
-          <button type="button" onclick="resetDefaultConfig()" class="text-xs text-rose-600 font-bold hover:underline">Reset ke Default</button>
-          <div class="flex gap-2">
-            <button type="button" onclick="closeModal('modal-settings')" class="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold">Batal</button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-900 text-white font-bold">Simpan Konfigurasi</button>
-          </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Ringkasan Kegiatan / Tujuan Pembelajaran</label>
+          <textarea id="kbm-deskripsi" rows="3" placeholder="Tuliskan uraian singkat materi, aktivitas diskusi, atau halaman buku paket..."
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"></textarea>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Tautan Materi / Video / Slide (Opsional)</label>
+          <input type="url" id="kbm-link" placeholder="https://drive.google.com/... atau https://youtube.com/..."
+            class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('modal-pertemuan')" class="px-4 py-2 rounded-xl border border-slate-300 text-sm">Batal</button>
+          <button type="submit" id="btn-simpan-kbm" class="px-5 py-2 rounded-xl bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold">
+            Simpan Pertemuan KBM
+          </button>
         </div>
       </form>
     </div>
@@ -466,895 +365,727 @@
 
   <script>
     // =========================================================================
-    // 1. KONFIGURASI DEFAULT APPWRITE (SESUAI PROJECT SIPINTAR 13 ANDA)
+    // 1. KONFIGURASI APPWRITE (SESUAI PROJECT sipintar13)
     // =========================================================================
-    const DEFAULT_CONFIG = {
+    const APPWRITE_CONFIG = {
       endpoint: 'https://sgp.cloud.appwrite.io/v1',
       projectId: '6b27afbf000e4baa2ec7',
-      databaseId: '6b27b32900230d643c24',
-      assignmentsCollectionId: '6b29eda6002862144dd0',
-      bucketId: '6b29eb64001e22b4b461',
-      meetingsCollectionId: '6b27b3e5001f137fbf2e'
+      databaseId: 'sipintar_db',
+      collections: {
+        assignments: 'assignments',
+        submissions: 'submissions',
+        meetings: 'meetings'
+      },
+      bucketId: 'tugas_files'
     };
 
-    const ALL_CLASSES = [
+    const { Client, Databases, Storage, ID, Query } = Appwrite;
+    const client = new Client()
+      .setEndpoint(APPWRITE_CONFIG.endpoint)
+      .setProject(APPWRITE_CONFIG.projectId);
+
+    const databases = new Databases(client);
+    const storage = new Storage(client);
+
+    // =========================================================================
+    // 2. DATA ROMBEL & STATE APLIKASI
+    // =========================================================================
+    const DAFTAR_KELAS = [
       '7.1','7.2','7.3','7.4','7.5','7.6','7.7','7.8','7.9',
       '8.1','8.2','8.3','8.4','8.5','8.6','8.7','8.8','8.9','8.10','8.11',
       '9.1','9.2','9.3','9.4','9.5','9.6','9.7','9.8','9.9','9.10'
     ];
 
-    let appConfig = JSON.parse(localStorage.getItem('sipintar13_aw_cfg')) || { ...DEFAULT_CONFIG };
-    let awClient, awDatabases, awStorage;
-    let currentUser = JSON.parse(localStorage.getItem('sipintar13_user')) || null;
-    let currentLoginRole = 'siswa';
-    let tasksData = [];
-    let meetingsData = [];
-
-    function initAppwrite() {
-      try {
-        awClient = new Appwrite.Client()
-          .setEndpoint(appConfig.endpoint)
-          .setProject(appConfig.projectId);
-        awDatabases = new Appwrite.Databases(awClient);
-        awStorage = new Appwrite.Storage(awClient);
-      } catch (err) {
-        console.error('Gagal inisialisasi Appwrite:', err);
-      }
-    }
+    let currentUser = null;
+    let stateAssignments = [];
+    let stateSubmissions = [];
+    let stateMeetings = [];
+    let selectedUploadFile = null;
 
     // =========================================================================
-    // 2. UTILITAS UI & TOAST
+    // 3. HELPER UI & NOTIFIKASI
     // =========================================================================
-    function showToast(message, type = 'info') {
+    function showToast(message, type = 'success') {
       const container = document.getElementById('toast-container');
-      const colors = {
-        success: 'bg-emerald-700 text-white border-emerald-500',
-        error: 'bg-rose-700 text-white border-rose-500',
-        warning: 'bg-amber-600 text-white border-amber-400',
-        info: 'bg-slate-900 text-white border-slate-700'
-      };
       const el = document.createElement('div');
-      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
-      el.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-75 hover:opacity-100">&times;</button>`;
+      const colors = {
+        success: 'bg-emerald-700 text-white',
+        error: 'bg-rose-700 text-white',
+        info: 'bg-blue-900 text-white'
+      };
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 fade-in`;
+      el.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-80 hover:opacity-100">✕</button>`;
       container.appendChild(el);
       setTimeout(() => el.remove(), 4500);
     }
 
-    function populateClassDropdowns() {
-      const selectors = ['login-class', 'new-task-class'];
-      selectors.forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.innerHTML = ALL_CLASSES.map(c => `<option value="${c}" ${c === '9.1' ? 'selected' : ''}>Kelas ${c}</option>`).join('');
-      });
-
-      const filterEl = document.getElementById('filter-task-class');
-      if (filterEl) {
-        filterEl.innerHTML = `<option value="ALL">Semua Kelas</option>` +
-          ALL_CLASSES.map(c => `<option value="${c}">Kelas ${c}</option>`).join('');
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+      if (id === 'modal-pertemuan') {
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('kbm-tanggal').value = today;
+        const activeKelas = document.getElementById('filter-kelas-materi').value;
+        if (activeKelas && activeKelas !== 'ALL') {
+          document.getElementById('kbm-kelas').value = activeKelas;
+        }
       }
     }
 
-    function openModal(id) {
-      document.getElementById(id).classList.remove('hidden');
-      lucide.createIcons();
-    }
     function closeModal(id) {
       document.getElementById(id).classList.add('hidden');
     }
 
-    // =========================================================================
-    // 3. OTENTIKASI & NAVIGASI
-    // =========================================================================
-    function setLoginRole(role) {
-      currentLoginRole = role;
-      ['siswa', 'guru', 'admin'].forEach(r => {
-        const btn = document.getElementById(`role-btn-${r}`);
-        if (r === role) {
-          btn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-bold bg-blue-800 text-white shadow-sm transition';
-        } else {
-          btn.className = 'py-2 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
-        }
-      });
+    function formatBytes(bytes) {
+      if (!bytes) return '0 KB';
+      const kb = bytes / 1024;
+      if (kb < 1024) return `${kb.toFixed(1)} KB`;
+      return `${(kb / 1024).toFixed(2)} MB`;
+    }
 
-      const idLabel = document.getElementById('login-id-label');
-      const idInput = document.getElementById('login-id');
-      const classGroup = document.getElementById('login-class-group');
-      const passGroup = document.getElementById('login-pass-group');
+    function populateClassDropdowns() {
+      const filterTugas = document.getElementById('filter-kelas-tugas');
+      const filterMateri = document.getElementById('filter-kelas-materi');
+      const modalTugasKelas = document.getElementById('tugas-kelas');
 
-      if (role === 'siswa') {
-        idLabel.textContent = 'NISN Siswa';
-        idInput.placeholder = 'Masukkan NISN Anda...';
-        classGroup.classList.remove('hidden');
-        passGroup.classList.add('hidden');
-      } else if (role === 'guru') {
-        idLabel.textContent = 'NIP / Kode Guru';
-        idInput.placeholder = 'Masukkan NIP atau Nama Pengguna...';
-        classGroup.classList.add('hidden');
-        passGroup.classList.remove('hidden');
+      const optionsAll = `<option value="ALL">Semua Kelas</option>` +
+        DAFTAR_KELAS.map(k => `<option value="${k}" ${k === '9.1' ? 'selected' : ''}>Kelas ${k}</option>`).join('');
+
+      filterTugas.innerHTML = optionsAll;
+      filterMateri.innerHTML = optionsAll;
+      modalTugasKelas.innerHTML = DAFTAR_KELAS.map(k => `<option value="${k}" ${k === '9.1' ? 'selected' : ''}>Kelas ${k}</option>`).join('');
+    }
+
+    // =========================================================================
+    // 4. AUTENTIKASI & NAVIGASI
+    // =========================================================================
+    document.getElementById('login-role').addEventListener('change', (e) => {
+      const role = e.target.value;
+      const label = document.getElementById('label-userid');
+      const input = document.getElementById('login-userid');
+      if (role === 'SISWA') {
+        label.textContent = 'NISN';
+        input.placeholder = 'Masukkan NISN (contoh: 0114829101)';
+      } else if (role === 'GURU') {
+        label.textContent = 'NIP / ID Guru';
+        input.placeholder = 'Masukkan NIP (contoh: 197012152000121001)';
       } else {
-        idLabel.textContent = 'Username Admin';
-        idInput.placeholder = 'Masukkan ID Admin...';
-        classGroup.classList.add('hidden');
-        passGroup.classList.remove('hidden');
+        label.textContent = 'Username Admin';
+        input.placeholder = 'Masukkan username (contoh: admin)';
       }
-    }
+    });
 
-    function handleLogin(e) {
+    document.getElementById('form-login').addEventListener('submit', (e) => {
       e.preventDefault();
-      const id = document.getElementById('login-id').value.trim();
-      const name = document.getElementById('login-name').value.trim();
-      const kelas = document.getElementById('login-class').value;
-      const pass = document.getElementById('login-pass').value.trim();
+      const role = document.getElementById('login-role').value;
+      const userId = document.getElementById('login-userid').value.trim();
+      const pass = document.getElementById('login-password').value.trim();
 
-      if (currentLoginRole === 'guru' && pass !== 'guru13' && pass !== 'smpn13') {
-        showToast('Kode akses guru salah (gunakan: guru13)', 'error');
+      if (role === 'ADMIN' && userId === 'admin' && pass === 'admin13') {
+        currentUser = { role: 'ADMIN', id: 'admin', name: 'Sentot Hardiono, S.Pd', kelas: 'ALL' };
+      } else if (role === 'GURU' && userId === pass && userId.length >= 4) {
+        const namaGuru = userId === '197012152000121001' ? 'Sentot Hardiono, S.Pd' : `Guru (${userId})`;
+        currentUser = { role: 'GURU', id: userId, name: namaGuru, kelas: 'ALL' };
+      } else if (role === 'SISWA' && userId === pass && userId.length >= 4) {
+        currentUser = { role: 'SISWA', id: userId, name: userId, kelas: '9.1' };
+      } else {
+        showToast('Peran, ID/NISN, atau kata sandi tidak sesuai.', 'error');
         return;
       }
-      if (currentLoginRole === 'admin' && pass !== 'admin13' && pass !== 'smpn13') {
-        showToast('Kode akses admin salah (gunakan: admin13)', 'error');
-        return;
-      }
 
-      currentUser = {
-        id,
-        name,
-        role: currentLoginRole,
-        kelas: currentLoginRole === 'siswa' ? kelas : 'ALL'
-      };
       localStorage.setItem('sipintar13_user', JSON.stringify(currentUser));
-      enterApp();
-    }
+      initAppForUser();
+    });
 
-    function handleLogout() {
+    function logout() {
       localStorage.removeItem('sipintar13_user');
       currentUser = null;
-      document.getElementById('app-view').classList.add('hidden');
-      document.getElementById('login-view').classList.remove('hidden');
+      document.getElementById('view-app').classList.add('hidden');
+      document.getElementById('view-login').classList.remove('hidden');
     }
 
-    function enterApp() {
-      document.getElementById('login-view').classList.add('hidden');
-      document.getElementById('app-view').classList.remove('hidden');
+    function initAppForUser() {
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('view-app').classList.remove('hidden');
 
-      document.getElementById('user-role-badge').textContent = currentUser.role.toUpperCase();
-      document.getElementById('user-display-name').textContent = currentUser.name;
-      document.getElementById('user-display-meta').textContent =
-        currentUser.role === 'siswa' ? `NISN: ${currentUser.id} • Kelas ${currentUser.kelas}` : `ID: ${currentUser.id} • SMPN 13 Bandar Lampung`;
+      document.getElementById('badge-role').textContent = currentUser.role;
+      document.getElementById('header-username').textContent = currentUser.name;
 
-      document.getElementById('welcome-title').textContent = `Halo, ${currentUser.name}!`;
+      const isStaff = currentUser.role === 'GURU' || currentUser.role === 'ADMIN';
+      document.getElementById('btn-buat-tugas').classList.toggle('hidden', !isStaff);
+      document.getElementById('btn-hapus-massal').classList.toggle('hidden', !isStaff);
+      document.getElementById('btn-tambah-pertemuan').classList.toggle('hidden', !isStaff);
 
-      const isTeacherOrAdmin = currentUser.role === 'guru' || currentUser.role === 'admin';
-      document.getElementById('btn-new-task').classList.toggle('hidden', !isTeacherOrAdmin);
-      document.getElementById('btn-bulk-clean').classList.toggle('hidden', !isTeacherOrAdmin);
-
-      if (currentUser.role === 'siswa') {
-        document.getElementById('filter-task-class').value = currentUser.kelas;
+      if (isStaff) {
+        document.getElementById('header-subinfo').textContent = `ID: ${currentUser.id} • SMPN 13 Bandar Lampung`;
+      } else {
+        document.getElementById('header-subinfo').textContent = `NISN: ${currentUser.id} • Kelas ${currentUser.kelas}`;
+        document.getElementById('filter-kelas-tugas').value = currentUser.kelas;
+        document.getElementById('filter-kelas-materi').value = currentUser.kelas;
       }
 
-      lucide.createIcons();
-      syncAllFromCloud(false);
+      refreshAllData();
     }
 
     function switchTab(tabName) {
-      ['dashboard', 'tugas', 'pertemuan'].forEach(t => {
+      ['beranda', 'tugas', 'materi'].forEach(t => {
         document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
         const btn = document.getElementById(`tab-btn-${t}`);
         if (t === tabName) {
-          btn.className = 'tab-btn px-3.5 py-2 rounded-lg bg-sky-500 text-white shadow-sm inline-flex items-center gap-2 transition';
+          btn.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition bg-sky-500 text-white shadow';
         } else {
-          btn.className = 'tab-btn px-3.5 py-2 rounded-lg text-sky-100/80 hover:bg-white/10 inline-flex items-center gap-2 transition';
+          btn.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-semibold transition bg-white/10 text-blue-100 hover:bg-white/20';
         }
       });
     }
 
     // =========================================================================
-    // 4. KOMPRESI GAMBAR OTOMATIS UNTUK HP SISWA
+    // 5. KOMPRESI FOTO OTOMATIS (HP CAMERA / GALERI)
     // =========================================================================
-    function compressImageIfNeeded(file) {
+    async function compressImageIfNeeded(file) {
+      if (!file.type.startsWith('image/')) return file;
       return new Promise((resolve) => {
-        if (!file.type.startsWith('image/')) {
-          resolve(file);
-          return;
-        }
         const reader = new FileReader();
-        reader.onload = (event) => {
+        reader.onload = (e) => {
           const img = new Image();
           img.onload = () => {
             const MAX_WIDTH = 1280;
             let width = img.width;
             let height = img.height;
-
             if (width > MAX_WIDTH) {
               height = Math.round((height * MAX_WIDTH) / width);
               width = MAX_WIDTH;
             }
-
             const canvas = document.createElement('canvas');
             canvas.width = width;
             canvas.height = height;
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, width, height);
-
             canvas.toBlob((blob) => {
-              if (!blob || blob.size >= file.size) {
-                resolve(file);
-                return;
-              }
-              const cleanName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
-              const compressedFile = new File([blob], cleanName, { type: 'image/jpeg' });
-              resolve(compressedFile);
-            }, 'image/jpeg', 0.75);
+              if (!blob) return resolve(file);
+              const compressedFile = new File([blob], file.name.replace(/\.[^.]+$/, '.jpg'), {
+                type: 'image/jpeg',
+                lastModified: Date.now()
+              });
+              resolve(compressedFile.size < file.size ? compressedFile : file);
+            }, 'image/jpeg', 0.72);
           };
           img.onerror = () => resolve(file);
-          img.src = event.target.result;
+          img.src = e.target.result;
         };
         reader.onerror = () => resolve(file);
         reader.readAsDataURL(file);
       });
     }
 
-    function formatBytes(bytes) {
-      if (!bytes) return '0 B';
-      const k = 1024;
-      const sizes = ['B', 'KB', 'MB', 'GB'];
-      const i = Math.floor(Math.log(bytes) / Math.log(k));
-      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    // =========================================================================
+    // 6. SINKRONISASI DATABASE APPWRITE (TUGAS, PENGUMPULAN, PERTEMUAN KBM)
+    // =========================================================================
+    async function refreshAllData() {
+      await Promise.all([loadAssignmentsAndSubmissions(), loadMeetings(false)]);
+      updateStats();
     }
 
-    // =========================================================================
-    // 5. SINKRONISASI CLOUD APPWRITE (TUGAS & PERTEMUAN)
-    // =========================================================================
-    async function syncAllFromCloud(notify = false) {
-      const icon = document.getElementById('sync-icon');
-      if (icon) icon.classList.add('animate-spin');
-      await Promise.all([syncTasksFromCloud(), syncMeetingsFromCloud()]);
-      if (icon) icon.classList.remove('animate-spin');
-      if (notify) showToast('Data berhasil disinkronkan dengan Appwrite Cloud', 'success');
+    function updateStats() {
+      document.getElementById('stat-tugas').textContent = stateAssignments.length;
+      document.getElementById('stat-sub').textContent = stateSubmissions.length;
+      document.getElementById('stat-meetings').textContent = stateMeetings.length;
     }
 
-    async function syncTasksFromCloud() {
+    async function loadAssignmentsAndSubmissions() {
       try {
-        const res = await awDatabases.listDocuments(
-          appConfig.databaseId,
-          appConfig.assignmentsCollectionId,
-          [Appwrite.Query.orderDesc('$createdAt'), Appwrite.Query.limit(100)]
-        );
-        tasksData = res.documents.map(doc => {
-          let submissions = [];
-          try {
-            submissions = doc.submissions_json ? JSON.parse(doc.submissions_json) : [];
-          } catch (e) {
-            submissions = [];
-          }
-          return {
-            $id: doc.$id,
-            judul: doc.judul || 'Tanpa Judul',
-            kelas: doc.kelas || '9.1',
-            mapel: doc.mapel || 'IPA',
-            createdAt: doc.$createdAt,
-            submissions
-          };
-        });
-        localStorage.setItem('sipintar13_tasks_cache', JSON.stringify(tasksData));
+        const [resAssign, resSub] = await Promise.all([
+          databases.listDocuments(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.assignments, [Query.orderDesc('$createdAt'), Query.limit(100)]),
+          databases.listDocuments(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.submissions, [Query.orderDesc('$createdAt'), Query.limit(200)])
+        ]);
+        stateAssignments = resAssign.documents;
+        stateSubmissions = resSub.documents;
+        renderAssignments();
       } catch (err) {
-        console.warn('Gagal memuat tugas dari cloud, memakai cache lokal:', err);
-        tasksData = JSON.parse(localStorage.getItem('sipintar13_tasks_cache')) || [];
+        console.error(err);
+        showToast('Gagal memuat data tugas: ' + err.message, 'error');
       }
-      renderTasks();
-      updateDashboardStats();
     }
 
-    async function syncMeetingsFromCloud() {
-      const container = document.getElementById('meetings-list-container');
+    async function loadMeetings(notify = false) {
       try {
-        const res = await awDatabases.listDocuments(
-          appConfig.databaseId,
-          appConfig.meetingsCollectionId,
-          [Appwrite.Query.orderDesc('$createdAt'), Appwrite.Query.limit(50)]
+        const res = await databases.listDocuments(
+          APPWRITE_CONFIG.databaseId,
+          APPWRITE_CONFIG.collections.meetings,
+          [Query.orderDesc('$createdAt'), Query.limit(100)]
         );
-        meetingsData = res.documents;
-        if (!meetingsData.length) {
-          container.innerHTML = `<div class="col-span-full bg-white p-8 rounded-2xl border border-slate-200 text-center text-sm text-slate-500">Belum ada data materi/pertemuan di Appwrite.</div>`;
-          return;
-        }
-        container.innerHTML = meetingsData.map(m => `
-          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800">${m.mapel || 'Mata Pelajaran'}</span>
-              <span class="text-xs text-slate-400 font-medium">${m.tanggal || '-'}</span>
-            </div>
-            <h3 class="font-bold text-slate-900 text-base">${m.materi || m.topik || 'Agenda Pertemuan'}</h3>
-            <p class="text-xs text-slate-500">Kelas: <strong class="text-slate-700">${m.kelas || '-'}</strong></p>
-          </div>
-        `).join('');
+        stateMeetings = res.documents;
+        renderMeetings();
+        updateStats();
+        if (notify) showToast('Daftar materi & pertemuan KBM diperbarui.', 'info');
       } catch (err) {
-        container.innerHTML = `<div class="col-span-full bg-amber-50 p-5 rounded-2xl border border-amber-200 text-xs text-amber-800">Tidak dapat memuat koleksi meetings (${err.message}).</div>`;
+        console.error(err);
+        showToast('Gagal memuat pertemuan KBM: ' + err.message, 'error');
       }
     }
 
-    function updateDashboardStats() {
-      const relevantTasks = currentUser?.role === 'siswa'
-        ? tasksData.filter(t => t.kelas === currentUser.kelas)
-        : tasksData;
-
-      let submittedCount = 0;
-      let gradedCount = 0;
-      let activeFilesCount = 0;
-
-      relevantTasks.forEach(t => {
-        if (currentUser?.role === 'siswa') {
-          const mine = t.submissions.find(s => s.studentId === currentUser.id);
-          if (mine) {
-            submittedCount++;
-            if (mine.score !== null && mine.score !== undefined && mine.score !== '') gradedCount++;
-            if (mine.fileId && !mine.fileDeleted) activeFilesCount++;
-          }
-        } else {
-          submittedCount += t.submissions.length;
-          t.submissions.forEach(s => {
-            if (s.score !== null && s.score !== undefined && s.score !== '') gradedCount++;
-            if (s.fileId && !s.fileDeleted) activeFilesCount++;
-          });
-        }
-      });
-
-      document.getElementById('stat-total-tasks').textContent = relevantTasks.length;
-      document.getElementById('stat-submitted').textContent = submittedCount;
-      document.getElementById('stat-graded').textContent = gradedCount;
-      document.getElementById('stat-active-files').textContent = activeFilesCount;
-    }
-
     // =========================================================================
-    // 6. RENDER DAFTAR TUGAS & PENGUMPULAN
+    // 7. RENDER & AKSI: TUGAS & PENGUMPULAN
     // =========================================================================
-    function getFileViewUrl(fileId) {
-      return `${appConfig.endpoint}/storage/buckets/${appConfig.bucketId}/files/${fileId}/view?project=${appConfig.projectId}`;
-    }
-
-    function getFileDownloadUrl(fileId) {
-      return `${appConfig.endpoint}/storage/buckets/${appConfig.bucketId}/files/${fileId}/download?project=${appConfig.projectId}`;
-    }
-
-    function renderTasks() {
-      const container = document.getElementById('tasks-list-container');
-      const selectedClass = document.getElementById('filter-task-class').value;
-
-      let filtered = tasksData;
-      if (selectedClass && selectedClass !== 'ALL') {
-        filtered = tasksData.filter(t => t.kelas === selectedClass);
-      }
-
-      if (!filtered.length) {
-        container.innerHTML = `
-          <div class="bg-white p-10 rounded-2xl border border-slate-200 text-center space-y-2">
-            <i data-lucide="folder-open" class="w-10 h-10 text-slate-300 mx-auto"></i>
-            <p class="text-sm font-bold text-slate-700">Belum ada tugas untuk filter ini</p>
-            <p class="text-xs text-slate-400">Guru dapat membuat tugas baru lewat tombol "Buat Tugas Baru" di kanan atas.</p>
-          </div>`;
-        lucide.createIcons();
-        return;
-      }
-
-      const isTeacherOrAdmin = currentUser.role === 'guru' || currentUser.role === 'admin';
-
-      container.innerHTML = filtered.map(task => {
-        const mySub = task.submissions.find(s => s.studentId === currentUser.id);
-        const gradedWithFile = task.submissions.filter(s => (s.score !== null && s.score !== undefined && s.score !== '') && s.fileId && !s.fileDeleted).length;
-
-        let bodyHtml = '';
-
-        if (!isTeacherOrAdmin) {
-          // TAMPILAN SISWA
-          if (mySub) {
-            const isGraded = mySub.score !== null && mySub.score !== undefined && mySub.score !== '';
-            bodyHtml = `
-              <div class="mt-4 p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-                    <i data-lucide="check-circle-2" class="w-4 h-4"></i> Sudah Dikumpulkan (${new Date(mySub.submittedAt).toLocaleString('id-ID')})
-                  </span>
-                  ${isGraded
-                    ? `<span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-xs font-extrabold">Nilai: ${mySub.score}</span>`
-                    : `<span class="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold">Menunggu Koreksi Guru</span>`
-                  }
-                </div>
-                ${mySub.fileName ? `
-                  <div class="text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-emerald-100">
-                    <span class="font-semibold truncate">📎 ${mySub.fileName} ${mySub.fileSize ? `(${formatBytes(mySub.fileSize)})` : ''}</span>
-                    ${mySub.fileDeleted
-                      ? `<span class="text-[11px] text-slate-400 italic">File telah dibersihkan setelah dinilai</span>`
-                      : `<a href="${getFileViewUrl(mySub.fileId)}" target="_blank" class="text-blue-700 font-bold hover:underline">Lihat File</a>`
-                    }
-                  </div>` : ''
-                }
-                ${mySub.note ? `<p class="text-xs text-slate-600">Catatan: ${mySub.note}</p>` : ''}
-                ${mySub.feedback ? `<p class="text-xs text-blue-900 bg-blue-50 p-2 rounded-lg border border-blue-100"><strong>Komentar Guru:</strong> ${mySub.feedback}</p>` : ''}
-                <div class="pt-1">
-                  <button onclick="openSubmitModal('${task.$id}')" class="px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5">
-                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Kirim Ulang / Perbarui File
-                  </button>
-                </div>
-              </div>
-            `;
-          } else {
-            bodyHtml = `
-              <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-                <span class="text-xs text-rose-600 font-semibold">Status: Belum mengumpulkan</span>
-                <button onclick="openSubmitModal('${task.$id}')" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-900 to-sky-600 hover:from-blue-800 hover:to-sky-500 text-white text-xs sm:text-sm font-bold shadow-sm inline-flex items-center gap-2 transition">
-                  <i data-lucide="camera" class="w-4 h-4"></i> Kumpulkan Tugas (Foto / File HP)
-                </button>
-              </div>
-            `;
-          }
-        } else {
-          // TAMPILAN GURU / ADMIN
-          const rows = task.submissions.map(sub => {
-            const isGraded = sub.score !== null && sub.score !== undefined && sub.score !== '';
-            return `
-              <tr class="border-b border-slate-100 hover:bg-slate-50/80 text-xs">
-                <td class="py-3 px-3 font-bold text-slate-800">
-                  ${sub.studentName}
-                  <div class="text-[11px] font-normal text-slate-400">NISN: ${sub.studentId} • Kelas ${sub.kelas || task.kelas}</div>
-                </td>
-                <td class="py-3 px-3">
-                  ${sub.fileName ? `
-                    <div class="font-semibold text-slate-700 truncate max-w-[200px]" title="${sub.fileName}">${sub.fileName}</div>
-                    <div class="text-[11px] text-slate-400">${sub.fileSize ? formatBytes(sub.fileSize) : ''} • ${new Date(sub.submittedAt).toLocaleDateString('id-ID')}</div>
-                    ${sub.fileDeleted
-                      ? `<span class="inline-block mt-1 text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-500 italic">File dihapus (nilai aman)</span>`
-                      : `<div class="mt-1 flex items-center gap-2">
-                          <a href="${getFileViewUrl(sub.fileId)}" target="_blank" class="text-blue-700 font-bold hover:underline">Buka</a>
-                          <span>•</span>
-                          <a href="${getFileDownloadUrl(sub.fileId)}" target="_blank" class="text-emerald-700 font-bold hover:underline">Unduh</a>
-                        </div>`
-                    }
-                  ` : '<span class="text-slate-400">-</span>'}
-                  ${sub.note ? `<div class="mt-1 text-[11px] text-slate-500 italic">"${sub.note}"</div>` : ''}
-                </td>
-                <td class="py-3 px-3">
-                  ${isGraded
-                    ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-extrabold">${sub.score}</span>`
-                    : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">Belum Dinilai</span>`
-                  }
-                  ${sub.feedback ? `<div class="text-[11px] text-slate-500 mt-1 max-w-[160px] truncate" title="${sub.feedback}">${sub.feedback}</div>` : ''}
-                </td>
-                <td class="py-3 px-3 text-right">
-                  <button onclick="openGradeModal('${task.$id}', '${sub.studentId}')" class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white font-bold transition">
-                    ${isGraded ? 'Edit Nilai' : 'Beri Nilai'}
-                  </button>
-                </td>
-              </tr>
-            `;
-          }).join('');
-
-          bodyHtml = `
-            <div class="mt-4 pt-3 border-t border-slate-100 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-slate-600">Pengumpulan Masuk: <span class="text-blue-800">${task.submissions.length} siswa</span></span>
-                ${gradedWithFile > 0 ? `
-                  <button onclick="bulkDeleteGradedFiles('${task.$id}')" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 transition">
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Bersihkan ${gradedWithFile} File Sudah Dinilai
-                  </button>
-                ` : ''}
-              </div>
-              ${task.submissions.length ? `
-                <div class="overflow-x-auto rounded-xl border border-slate-200">
-                  <table class="w-full text-left border-collapse">
-                    <thead class="bg-slate-100 text-[11px] uppercase text-slate-600 font-bold">
-                      <tr>
-                        <th class="py-2.5 px-3">Siswa</th>
-                        <th class="py-2.5 px-3">Lampiran HP</th>
-                        <th class="py-2.5 px-3">Status & Nilai</th>
-                        <th class="py-2.5 px-3 text-right">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody>${rows}</tbody>
-                  </table>
-                </div>
-              ` : `<p class="text-xs text-slate-400 italic">Belum ada siswa yang mengumpulkan tugas ini.</p>`}
-            </div>
-          `;
-        }
-
-        return `
-          <article class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div class="flex items-center gap-2 mb-1">
-                  <span class="px-2.5 py-0.5 rounded-md bg-blue-100 text-blue-900 text-xs font-extrabold">${task.mapel}</span>
-                  <span class="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">Kelas ${task.kelas}</span>
-                </div>
-                <h3 class="text-base sm:text-lg font-extrabold text-slate-900">${task.judul}</h3>
-              </div>
-              ${isTeacherOrAdmin ? `
-                <button onclick="deleteEntireTask('${task.$id}')" title="Hapus Tugas" class="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                  <i data-lucide="trash" class="w-4 h-4"></i>
-                </button>
-              ` : ''}
-            </div>
-            ${bodyHtml}
-          </article>
-        `;
-      }).join('');
-
-      lucide.createIcons();
-    }
-
-    // =========================================================================
-    // 7. BUAT TUGAS BARU (GURU/ADMIN)
-    // =========================================================================
-    function openNewTaskModal() {
-      document.getElementById('new-task-title').value = '';
-      openModal('modal-new-task');
-    }
-
-    async function handleCreateTask(e) {
+    document.getElementById('form-buat-tugas').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const btn = document.getElementById('btn-submit-new-task');
-      btn.disabled = true;
-      btn.textContent = 'Menyimpan...';
-
-      const judul = document.getElementById('new-task-title').value.trim();
-      const mapel = document.getElementById('new-task-mapel').value.trim();
-      const kelas = document.getElementById('new-task-class').value;
+      const mapel = document.getElementById('tugas-mapel').value.trim();
+      const kelas = document.getElementById('tugas-kelas').value;
+      const judul = document.getElementById('tugas-judul').value.trim();
 
       try {
-        await awDatabases.createDocument(
-          appConfig.databaseId,
-          appConfig.assignmentsCollectionId,
-          Appwrite.ID.unique(),
+        await databases.createDocument(
+          APPWRITE_CONFIG.databaseId,
+          APPWRITE_CONFIG.collections.assignments,
+          ID.unique(),
           {
-            judul,
-            kelas,
             mapel,
-            submissions_json: '[]'
+            kelas,
+            judul,
+            guru: currentUser.name
           }
         );
-        showToast('Tugas baru berhasil diterbitkan ke kelas ' + kelas, 'success');
-        closeModal('modal-new-task');
-        await syncTasksFromCloud();
+        closeModal('modal-tugas');
+        document.getElementById('tugas-judul').value = '';
+        document.getElementById('filter-kelas-tugas').value = kelas;
+        showToast(`Tugas baru berhasil diterbitkan ke kelas ${kelas}`);
+        await loadAssignmentsAndSubmissions();
+        updateStats();
       } catch (err) {
-        showToast('Gagal membuat tugas: ' + err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = 'Simpan & Publikasikan';
+        showToast('Gagal menerbitkan tugas: ' + err.message, 'error');
       }
-    }
+    });
 
-    async function deleteEntireTask(taskId) {
-      const task = tasksData.find(t => t.$id === taskId);
-      if (!task) return;
-      if (!confirm(`Hapus tugas "${task.judul}" beserta seluruh file lampirannya?`)) return;
-
+    async function deleteAssignment(assignId) {
+      if (!confirm('Hapus tugas ini beserta daftar pengumpulannya?')) return;
       try {
-        for (const sub of task.submissions) {
-          if (sub.fileId && !sub.fileDeleted) {
-            try { await awStorage.deleteFile(appConfig.bucketId, sub.fileId); } catch (_) {}
-          }
-        }
-        await awDatabases.deleteDocument(appConfig.databaseId, appConfig.assignmentsCollectionId, taskId);
-        showToast('Tugas berhasil dihapus', 'success');
-        await syncTasksFromCloud();
+        await databases.deleteDocument(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.assignments, assignId);
+        showToast('Tugas berhasil dihapus.');
+        await loadAssignmentsAndSubmissions();
+        updateStats();
       } catch (err) {
         showToast('Gagal menghapus tugas: ' + err.message, 'error');
       }
     }
 
-    // =========================================================================
-    // 8. UNGGAH TUGAS SISWA VIA HP (KOMPRESI + STORAGE + DATABASE)
-    // =========================================================================
-    function openSubmitModal(taskId) {
-      const task = tasksData.find(t => t.$id === taskId);
-      if (!task) return;
-
-      document.getElementById('submit-task-id').value = taskId;
-      document.getElementById('submit-modal-task-title').textContent = `${task.judul} (${task.mapel} - Kelas ${task.kelas})`;
+    function openUploadModal(assignId, title) {
+      document.getElementById('upload-assignment-id').value = assignId;
+      document.getElementById('upload-modal-title').textContent = title;
       clearSelectedFile();
-
-      const existing = task.submissions.find(s => s.studentId === currentUser.id);
-      document.getElementById('student-note-input').value = existing?.note || '';
-      document.getElementById('upload-progress-box').classList.add('hidden');
-      openModal('modal-submit-task');
+      document.getElementById('upload-note').value = '';
+      openModal('modal-upload');
     }
 
-    function previewSelectedFile(input) {
-      const file = input.files[0];
+    function handleFileSelect(e) {
+      const file = e.target.files[0];
       if (!file) return;
-      if (file.size > 10 * 1024 * 1024) {
-        showToast('Ukuran file melebihi batas 10 MB!', 'error');
-        input.value = '';
-        return;
-      }
-      document.getElementById('selected-file-name').textContent = file.name;
-      document.getElementById('selected-file-size').textContent = formatBytes(file.size) + (file.type.startsWith('image/') ? ' • Akan dikompresi otomatis' : '');
-      document.getElementById('selected-file-preview').classList.remove('hidden');
+      selectedUploadFile = file;
+      document.getElementById('preview-file-name').textContent = file.name;
+      const isImg = file.type.startsWith('image/');
+      document.getElementById('preview-file-info').textContent =
+        `${formatBytes(file.size)}${isImg ? ' • Akan dikompresi otomatis' : ''}`;
+      document.getElementById('upload-file-preview').classList.remove('hidden');
     }
 
     function clearSelectedFile() {
-      document.getElementById('student-file-input').value = '';
-      document.getElementById('selected-file-preview').classList.add('hidden');
+      selectedUploadFile = null;
+      document.getElementById('upload-file-input').value = '';
+      document.getElementById('upload-file-preview').classList.add('hidden');
     }
 
-    async function handleStudentUpload(e) {
+    document.getElementById('form-upload-tugas').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const taskId = document.getElementById('submit-task-id').value;
-      const fileInput = document.getElementById('student-file-input');
-      const note = document.getElementById('student-note-input').value.trim();
-      const rawFile = fileInput.files[0];
+      const assignId = document.getElementById('upload-assignment-id').value;
+      const note = document.getElementById('upload-note').value.trim();
 
-      if (!rawFile && !note) {
-        showToast('Silakan pilih foto/file atau isi catatan terlebih dahulu', 'warning');
+      if (!selectedUploadFile && !note) {
+        showToast('Pilih foto/file atau isi catatan/tautan terlebih dahulu.', 'error');
         return;
       }
 
-      const btn = document.getElementById('btn-do-upload');
-      const progressBox = document.getElementById('upload-progress-box');
-      const progressBar = document.getElementById('upload-progress-bar');
-      const progressPct = document.getElementById('upload-progress-pct');
-      const progressLabel = document.getElementById('upload-progress-label');
-
+      const btn = document.getElementById('btn-submit-upload');
       btn.disabled = true;
-      progressBox.classList.remove('hidden');
-      progressBar.style.width = '25%';
-      progressPct.textContent = '25%';
-      progressLabel.textContent = 'Menyiapkan file dari HP...';
+      btn.textContent = 'Mengompresi & Mengunggah...';
 
       try {
-        // Ambil dokumen terbaru agar tidak menimpa pengumpulan teman sekelas
-        const latestDoc = await awDatabases.getDocument(appConfig.databaseId, appConfig.assignmentsCollectionId, taskId);
-        let submissions = [];
-        try { submissions = latestDoc.submissions_json ? JSON.parse(latestDoc.submissions_json) : []; } catch (_) {}
+        let fileId = '';
+        let fileName = '';
+        let fileSize = 0;
 
-        const prevIndex = submissions.findIndex(s => s.studentId === currentUser.id);
-        const prevSub = prevIndex >= 0 ? submissions[prevIndex] : null;
-
-        let uploadedFileId = prevSub?.fileId || '';
-        let uploadedFileName = prevSub?.fileName || '';
-        let uploadedFileSize = prevSub?.fileSize || 0;
-        let fileDeleted = prevSub?.fileDeleted || false;
-
-        if (rawFile) {
-          progressBar.style.width = '50%';
-          progressPct.textContent = '50%';
-          progressLabel.textContent = rawFile.type.startsWith('image/') ? 'Mengompresi foto HP...' : 'Mengunggah dokumen...';
-
-          const finalFile = await compressImageIfNeeded(rawFile);
-
-          // Hapus file lama milik siswa ini jika mengganti file
-          if (prevSub?.fileId && !prevSub.fileDeleted) {
-            try { await awStorage.deleteFile(appConfig.bucketId, prevSub.fileId); } catch (_) {}
-          }
-
-          progressBar.style.width = '75%';
-          progressPct.textContent = '75%';
-          progressLabel.textContent = 'Mengirim ke Appwrite Storage...';
-
-          const createdFile = await awStorage.createFile(
-            appConfig.bucketId,
-            Appwrite.ID.unique(),
-            finalFile
-          );
-
-          uploadedFileId = createdFile.$id;
-          uploadedFileName = finalFile.name;
-          uploadedFileSize = finalFile.size;
-          fileDeleted = false;
+        if (selectedUploadFile) {
+          const finalFile = await compressImageIfNeeded(selectedUploadFile);
+          const uploaded = await storage.createFile(APPWRITE_CONFIG.bucketId, ID.unique(), finalFile);
+          fileId = uploaded.$id;
+          fileName = finalFile.name;
+          fileSize = finalFile.size;
         }
 
-        const newEntry = {
-          studentId: currentUser.id,
-          studentName: currentUser.name,
+        const existing = stateSubmissions.find(s => s.assignmentId === assignId && s.nisn === currentUser.id);
+        const payload = {
+          assignmentId: assignId,
+          nisn: currentUser.id,
+          siswaName: currentUser.name,
           kelas: currentUser.kelas,
-          fileId: uploadedFileId,
-          fileName: uploadedFileName,
-          fileSize: uploadedFileSize,
-          fileDeleted,
+          fileId,
+          fileName,
+          fileSize,
           note,
-          submittedAt: new Date().toISOString(),
-          score: prevSub?.score ?? null,
-          feedback: prevSub?.feedback ?? ''
+          submittedAt: new Date().toLocaleString('id-ID'),
+          status: 'Menunggu Koreksi Guru'
         };
 
-        if (prevIndex >= 0) {
-          submissions[prevIndex] = newEntry;
+        if (existing) {
+          if (existing.fileId && fileId) {
+            try { await storage.deleteFile(APPWRITE_CONFIG.bucketId, existing.fileId); } catch (_) {}
+          }
+          await databases.updateDocument(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.submissions, existing.$id, payload);
         } else {
-          submissions.push(newEntry);
+          await databases.createDocument(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.submissions, ID.unique(), payload);
         }
 
-        progressBar.style.width = '95%';
-        progressPct.textContent = '95%';
-        progressLabel.textContent = 'Menyimpan catatan pengumpulan...';
-
-        await awDatabases.updateDocument(
-          appConfig.databaseId,
-          appConfig.assignmentsCollectionId,
-          taskId,
-          { submissions_json: JSON.stringify(submissions) }
-        );
-
-        progressBar.style.width = '100%';
-        progressPct.textContent = '100%';
-        showToast('Tugas berhasil dikumpulkan!', 'success');
-        closeModal('modal-submit-task');
-        await syncTasksFromCloud();
+        closeModal('modal-upload');
+        showToast('Tugas berhasil dikumpulkan!');
+        await loadAssignmentsAndSubmissions();
+        updateStats();
       } catch (err) {
-        console.error(err);
         showToast('Gagal mengunggah tugas: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
+        btn.textContent = 'Kirim & Kumpulkan Tugas';
       }
+    });
+
+    function openNilaiModal(subId, siswaInfo, currentScore, currentFeedback) {
+      document.getElementById('nilai-sub-id').value = subId;
+      document.getElementById('nilai-siswa-info').textContent = siswaInfo;
+      document.getElementById('nilai-angka').value = currentScore ?? '';
+      document.getElementById('nilai-feedback').value = currentFeedback ?? '';
+      openModal('modal-nilai');
     }
 
-    // =========================================================================
-    // 9. PENILAIAN GURU & HAPUS MASSAL FILE YANG SUDAH DINILAI
-    // =========================================================================
-    function openGradeModal(taskId, studentId) {
-      const task = tasksData.find(t => t.$id === taskId);
-      const sub = task?.submissions.find(s => s.studentId === studentId);
-      if (!sub) return;
-
-      document.getElementById('grade-task-id').value = taskId;
-      document.getElementById('grade-student-id').value = studentId;
-      document.getElementById('grade-student-name').textContent = `${sub.studentName} (${sub.studentId})`;
-      document.getElementById('grade-score-input').value = sub.score ?? '';
-      document.getElementById('grade-feedback-input').value = sub.feedback || '';
-      openModal('modal-grade-submission');
-    }
-
-    async function handleSaveGrade(e) {
+    document.getElementById('form-nilai').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const taskId = document.getElementById('grade-task-id').value;
-      const studentId = document.getElementById('grade-student-id').value;
-      const score = Number(document.getElementById('grade-score-input').value);
-      const feedback = document.getElementById('grade-feedback-input').value.trim();
+      const subId = document.getElementById('nilai-sub-id').value;
+      const score = Number(document.getElementById('nilai-angka').value);
+      const feedback = document.getElementById('nilai-feedback').value.trim();
 
-      const btn = document.getElementById('btn-save-grade');
+      try {
+        await databases.updateDocument(
+          APPWRITE_CONFIG.databaseId,
+          APPWRITE_CONFIG.collections.submissions,
+          subId,
+          { score, feedback, status: 'Sudah Dinilai' }
+        );
+        closeModal('modal-nilai');
+        showToast('Nilai siswa berhasil disimpan.');
+        await loadAssignmentsAndSubmissions();
+      } catch (err) {
+        showToast('Gagal menyimpan nilai: ' + err.message, 'error');
+      }
+    });
+
+    async function cleanGradedFilesForAssignment(assignId) {
+      const targets = stateSubmissions.filter(s => s.assignmentId === assignId && s.status === 'Sudah Dinilai' && s.fileId);
+      if (!targets.length) return;
+      if (!confirm(`Hapus ${targets.length} file lampiran yang sudah dinilai? Nilai siswa tetap aman.`)) return;
+
+      for (const sub of targets) {
+        try { await storage.deleteFile(APPWRITE_CONFIG.bucketId, sub.fileId); } catch (_) {}
+        await databases.updateDocument(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.submissions, sub.$id, { fileId: '' });
+      }
+      showToast(`${targets.length} file dibersihkan, nilai siswa tetap aman.`);
+      await loadAssignmentsAndSubmissions();
+    }
+
+    async function bulkCleanGradedFiles() {
+      const targets = stateSubmissions.filter(s => s.status === 'Sudah Dinilai' && s.fileId);
+      if (!targets.length) {
+        showToast('Tidak ada file sudah dinilai yang perlu dibersihkan.', 'info');
+        return;
+      }
+      if (!confirm(`Hapus massal ${targets.length} file yang sudah dinilai dari storage?`)) return;
+
+      for (const sub of targets) {
+        try { await storage.deleteFile(APPWRITE_CONFIG.bucketId, sub.fileId); } catch (_) {}
+        await databases.updateDocument(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.submissions, sub.$id, { fileId: '' });
+      }
+      showToast(`${targets.length} file berhasil dibersihkan secara massal.`);
+      await loadAssignmentsAndSubmissions();
+    }
+
+    function renderAssignments() {
+      const container = document.getElementById('list-assignments');
+      const filterKelas = document.getElementById('filter-kelas-tugas').value;
+      const isStaff = currentUser.role === 'GURU' || currentUser.role === 'ADMIN';
+
+      const filtered = stateAssignments.filter(a => filterKelas === 'ALL' || a.kelas === filterKelas);
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-10 text-center border border-slate-200 text-slate-500">
+            <p class="text-3xl mb-2">📂</p>
+            <p class="font-semibold text-slate-700">Belum ada tugas untuk filter ini</p>
+            <p class="text-xs mt-1">Guru dapat membuat tugas baru lewat tombol "+ Buat Tugas Baru" di kanan atas.</p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(a => {
+        const subs = stateSubmissions.filter(s => s.assignmentId === a.$id);
+
+        if (!isStaff) {
+          const mySub = subs.find(s => s.nisn === currentUser.id);
+          const fileUrl = mySub && mySub.fileId ? storage.getFileView(APPWRITE_CONFIG.bucketId, mySub.fileId) : '';
+          return `
+            <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800">${a.mapel || 'MAPEL'}</span>
+                  <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">Kelas ${a.kelas}</span>
+                </div>
+                ${mySub ? `<span class="text-xs font-semibold px-3 py-1 rounded-full ${mySub.status === 'Sudah Dinilai' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${mySub.status}</span>` : ''}
+              </div>
+              <h3 class="text-base font-bold text-slate-900">${a.judul}</h3>
+
+              ${mySub ? `
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 space-y-2">
+                  <p class="text-xs font-bold text-emerald-800">✅ Sudah Dikumpulkan (${mySub.submittedAt || ''})</p>
+                  ${mySub.fileName ? `
+                    <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-slate-200 text-xs">
+                      <span>📎 <strong>${mySub.fileName}</strong> (${formatBytes(mySub.fileSize)})</span>
+                      ${fileUrl ? `<a href="${fileUrl}" target="_blank" class="text-blue-700 font-semibold hover:underline">Lihat File</a>` : `<span class="text-slate-400 italic">File dibersihkan (nilai aman)</span>`}
+                    </div>` : ''}
+                  ${mySub.status === 'Sudah Dinilai' ? `
+                    <div class="pt-1 text-xs text-slate-700">
+                      <span class="font-bold text-emerald-800 text-sm">Nilai: ${mySub.score}</span>
+                      ${mySub.feedback ? ` • Catatan Guru: <em>"${mySub.feedback}"</em>` : ''}
+                    </div>` : ''}
+                  <button onclick="openUploadModal('${a.$id}', '${a.judul.replace(/'/g, "\\'")} (${a.mapel} - Kelas ${a.kelas})')"
+                    class="mt-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold">
+                    🔄 Kirim Ulang / Perbarui File
+                  </button>
+                </div>
+              ` : `
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                  <span class="text-xs font-semibold text-rose-600">Status: Belum mengumpulkan</span>
+                  <button onclick="openUploadModal('${a.$id}', '${a.judul.replace(/'/g, "\\'")} (${a.mapel} - Kelas ${a.kelas})')"
+                    class="bg-blue-800 hover:bg-blue-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow transition">
+                    📷 Kumpulkan Tugas (Foto / File HP)
+                  </button>
+                </div>
+              `}
+            </div>`;
+        }
+
+        // TAMPILAN GURU / ADMIN
+        const cleanableCount = subs.filter(s => s.status === 'Sudah Dinilai' && s.fileId).length;
+        return `
+          <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-4">
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <div class="flex items-center gap-2 mb-1.5">
+                  <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800">${a.mapel || 'MAPEL'}</span>
+                  <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">Kelas ${a.kelas}</span>
+                </div>
+                <h3 class="text-base font-bold text-slate-900">${a.judul}</h3>
+              </div>
+              <button onclick="deleteAssignment('${a.$id}')" title="Hapus Tugas"
+                class="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg transition">🗑️</button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <p class="text-xs font-semibold text-slate-600">Pengumpulan Masuk: <span class="text-blue-700 font-bold">${subs.length} siswa</span></p>
+              ${cleanableCount > 0 ? `
+                <button onclick="cleanGradedFilesForAssignment('${a.$id}')"
+                  class="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3 py-1.5 rounded-lg transition">
+                  🗑️ Bersihkan ${cleanableCount} File Sudah Dinilai
+                </button>` : ''}
+            </div>
+
+            ${subs.length === 0 ? `<p class="text-xs italic text-slate-400">Belum ada siswa yang mengumpulkan tugas ini.</p>` : `
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-200 text-slate-500 uppercase">
+                      <th class="py-2 pr-3">Siswa</th>
+                      <th class="py-2 px-3">Lampiran HP</th>
+                      <th class="py-2 px-3">Status & Nilai</th>
+                      <th class="py-2 pl-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${subs.map(s => {
+                      const viewUrl = s.fileId ? storage.getFileView(APPWRITE_CONFIG.bucketId, s.fileId) : '';
+                      const dlUrl = s.fileId ? storage.getFileDownload(APPWRITE_CONFIG.bucketId, s.fileId) : '';
+                      return `
+                        <tr>
+                          <td class="py-3 pr-3">
+                            <p class="font-bold text-slate-800">${s.siswaName || s.nisn}</p>
+                            <p class="text-slate-400">NISN: ${s.nisn} • Kelas ${s.kelas}</p>
+                          </td>
+                          <td class="py-3 px-3">
+                            ${s.fileName ? `
+                              <p class="font-semibold text-slate-800">${s.fileName}</p>
+                              <p class="text-slate-400">${formatBytes(s.fileSize)} • ${s.submittedAt || ''}</p>
+                              ${s.fileId ? `
+                                <div class="mt-1 space-x-2">
+                                  <a href="${viewUrl}" target="_blank" class="text-blue-700 font-semibold hover:underline">Buka</a>
+                                  <span>•</span>
+                                  <a href="${dlUrl}" class="text-blue-700 font-semibold hover:underline">Unduh</a>
+                                </div>
+                              ` : `<span class="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-slate-500 italic">File dihapus (nilai aman)</span>`}
+                            ` : `<span class="text-slate-500">${s.note || 'Tanpa lampiran'}</span>`}
+                          </td>
+                          <td class="py-3 px-3">
+                            ${s.status === 'Sudah Dinilai' ? `
+                              <span class="inline-block font-bold px-2.5 py-0.5 rounded bg-emerald-100 text-emerald-800">${s.score}</span>
+                              ${s.feedback ? `<p class="text-slate-500 mt-1 truncate max-w-[180px]">${s.feedback}</p>` : ''}
+                            ` : `<span class="inline-block font-semibold px-2.5 py-0.5 rounded bg-amber-100 text-amber-800">Belum Dinilai</span>`}
+                          </td>
+                          <td class="py-3 pl-3 text-right">
+                            <button onclick="openNilaiModal('${s.$id}', '${(s.siswaName || s.nisn)} (Kelas ${s.kelas})', ${s.score ?? 'null'}, '${(s.feedback || '').replace(/'/g, "\\'")}')"
+                              class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white font-semibold">
+                              ${s.status === 'Sudah Dinilai' ? 'Edit Nilai' : 'Beri Nilai'}
+                            </button>
+                          </td>
+                        </tr>`;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `}
+          </div>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 8. RENDER & AKSI: MATERI & PERTEMUAN KBM (KOLEKSI meetings)
+    // =========================================================================
+    document.getElementById('form-pertemuan').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const mapel = document.getElementById('kbm-mapel').value.trim();
+      const tanggal = document.getElementById('kbm-tanggal').value;
+      const pertemuanKe = document.getElementById('kbm-ke').value.trim();
+      const kelas = document.getElementById('kbm-kelas').value.trim();
+      const judul = document.getElementById('kbm-judul').value.trim();
+      const deskripsi = document.getElementById('kbm-deskripsi').value.trim();
+      const linkMateri = document.getElementById('kbm-link').value.trim();
+
+      const btn = document.getElementById('btn-simpan-kbm');
       btn.disabled = true;
       btn.textContent = 'Menyimpan...';
 
       try {
-        const latestDoc = await awDatabases.getDocument(appConfig.databaseId, appConfig.assignmentsCollectionId, taskId);
-        const submissions = latestDoc.submissions_json ? JSON.parse(latestDoc.submissions_json) : [];
-        const idx = submissions.findIndex(s => s.studentId === studentId);
-
-        if (idx >= 0) {
-          submissions[idx].score = score;
-          submissions[idx].feedback = feedback;
-          submissions[idx].gradedAt = new Date().toISOString();
-        }
-
-        await awDatabases.updateDocument(
-          appConfig.databaseId,
-          appConfig.assignmentsCollectionId,
-          taskId,
-          { submissions_json: JSON.stringify(submissions) }
+        await databases.createDocument(
+          APPWRITE_CONFIG.databaseId,
+          APPWRITE_CONFIG.collections.meetings,
+          ID.unique(),
+          {
+            mapel,
+            tanggal,
+            pertemuanKe,
+            kelas,
+            judul,
+            deskripsi,
+            linkMateri,
+            guru: currentUser.name
+          }
         );
 
-        showToast('Nilai siswa berhasil disimpan', 'success');
-        closeModal('modal-grade-submission');
-        await syncTasksFromCloud();
+        closeModal('modal-pertemuan');
+        document.getElementById('kbm-ke').value = '';
+        document.getElementById('kbm-judul').value = '';
+        document.getElementById('kbm-deskripsi').value = '';
+        document.getElementById('kbm-link').value = '';
+        showToast('Agenda pertemuan KBM berhasil ditambahkan.');
+        await loadMeetings(false);
       } catch (err) {
-        showToast('Gagal menyimpan nilai: ' + err.message, 'error');
+        console.error(err);
+        showToast('Gagal menyimpan pertemuan KBM: ' + err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Simpan Nilai';
+        btn.textContent = 'Simpan Pertemuan KBM';
+      }
+    });
+
+    async function deleteMeeting(meetingId) {
+      if (!confirm('Hapus agenda pertemuan KBM ini?')) return;
+      try {
+        await databases.deleteDocument(APPWRITE_CONFIG.databaseId, APPWRITE_CONFIG.collections.meetings, meetingId);
+        showToast('Agenda pertemuan KBM dihapus.');
+        await loadMeetings(false);
+      } catch (err) {
+        showToast('Gagal menghapus pertemuan: ' + err.message, 'error');
       }
     }
 
-    async function bulkDeleteGradedFiles(specificTaskId = null) {
-      const targetTasks = specificTaskId
-        ? tasksData.filter(t => t.$id === specificTaskId)
-        : tasksData;
+    function renderMeetings() {
+      const container = document.getElementById('list-meetings');
+      const filterKelas = document.getElementById('filter-kelas-materi').value;
+      const isStaff = currentUser.role === 'GURU' || currentUser.role === 'ADMIN';
 
-      let candidateCount = 0;
-      targetTasks.forEach(t => {
-        t.submissions.forEach(s => {
-          const isGraded = s.score !== null && s.score !== undefined && s.score !== '';
-          if (isGraded && s.fileId && !s.fileDeleted) candidateCount++;
-        });
+      const filtered = stateMeetings.filter(m => {
+        if (filterKelas === 'ALL') return true;
+        const kelasList = String(m.kelas || '').split(',').map(k => k.trim());
+        return kelasList.includes(filterKelas);
       });
 
-      if (candidateCount === 0) {
-        showToast('Tidak ada file sementara yang sudah dinilai untuk dihapus.', 'info');
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-10 text-center border border-slate-200 text-slate-500">
+            <p class="text-3xl mb-2">📚</p>
+            <p class="font-semibold text-slate-700">Belum ada jadwal pertemuan atau materi KBM untuk filter ini</p>
+            <p class="text-xs mt-1">Klik "+ Tambah Pertemuan KBM" untuk menambahkan agenda pembelajaran dan tautan materi.</p>
+          </div>`;
         return;
       }
 
-      const confirmMsg = `Hapus massal ${candidateCount} file tugas yang SUDAH DINILAI dari penyimpanan Appwrite?
+      container.innerHTML = filtered.map(m => {
+        const judul = m.judul || m.topik || 'Agenda Pertemuan';
+        const tanggal = m.tanggal || (m.$createdAt ? m.$createdAt.split('T')[0] : '');
+        const pertemuanBadge = m.pertemuanKe ? `<span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800">${m.pertemuanKe}</span>` : '';
+        return `
+          <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800">${m.mapel || 'MAPEL'}</span>
+                ${pertemuanBadge}
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">Kelas: ${m.kelas || '-'}</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-xs font-medium text-slate-500">📅 ${tanggal}</span>
+                ${isStaff ? `<button onclick="deleteMeeting('${m.$id}')" title="Hapus Pertemuan" class="text-slate-400 hover:text-rose-600 transition">🗑️</button>` : ''}
+              </div>
+            </div>
 
-Tenang: Nilai, komentar guru, dan bukti bahwa siswa sudah mengumpulkan tetap tersimpan aman.`;
-      if (!confirm(confirmMsg)) return;
+            <div>
+              <h3 class="text-base font-bold text-slate-900">${judul}</h3>
+              ${m.deskripsi ? `<p class="text-sm text-slate-600 mt-1 whitespace-pre-line">${m.deskripsi}</p>` : ''}
+            </div>
 
-      showToast(`Membersihkan ${candidateCount} file sementara...`, 'info');
-      let deletedFiles = 0;
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs">
+              <span class="text-slate-500">Pengajar: <strong class="text-slate-700">${m.guru || 'Guru Mata Pelajaran'}</strong></span>
+              ${m.linkMateri ? `
+                <a href="${m.linkMateri}" target="_blank" rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1.5 bg-blue-800 hover:bg-blue-900 text-white font-semibold px-3.5 py-2 rounded-xl transition">
+                  🔗 Buka Bahan Ajar / Materi
+                </a>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
 
-      for (const task of targetTasks) {
-        try {
-          const latestDoc = await awDatabases.getDocument(appConfig.databaseId, appConfig.assignmentsCollectionId, task.$id);
-          const submissions = latestDoc.submissions_json ? JSON.parse(latestDoc.submissions_json) : [];
-          let changed = false;
-
-          for (const sub of submissions) {
-            const isGraded = sub.score !== null && sub.score !== undefined && sub.score !== '';
-            if (isGraded && sub.fileId && !sub.fileDeleted) {
-              try {
-                await awStorage.deleteFile(appConfig.bucketId, sub.fileId);
-              } catch (storageErr) {
-                console.warn('File mungkin sudah terhapus di storage:', storageErr);
-              }
-              sub.fileDeleted = true;
-              sub.deletedAt = new Date().toISOString();
-              deletedFiles++;
-              changed = true;
-            }
-          }
-
-          if (changed) {
-            await awDatabases.updateDocument(
-              appConfig.databaseId,
-              appConfig.assignmentsCollectionId,
-              task.$id,
-              { submissions_json: JSON.stringify(submissions) }
-            );
-          }
-        } catch (err) {
-          console.error('Gagal memperbarui dokumen tugas saat hapus massal:', err);
-        }
+    // =========================================================================
+    // 9. INISIALISASI SAAT HALAMAN DIMUAT
+    // =========================================================================
+    populateClassDropdowns();
+    const savedSession = localStorage.getItem('sipintar13_user');
+    if (savedSession) {
+      try {
+        currentUser = JSON.parse(savedSession);
+        initAppForUser();
+      } catch (_) {
+        localStorage.removeItem('sipintar13_user');
       }
-
-      showToast(`Selesai! ${deletedFiles} file sementara berhasil dibersihkan, riwayat nilai tetap utuh.`, 'success');
-      await syncTasksFromCloud();
     }
-
-    // =========================================================================
-    // 10. PENGATURAN ID APPWRITE
-    // =========================================================================
-    function openSettingsModal() {
-      document.getElementById('cfg-endpoint').value = appConfig.endpoint;
-      document.getElementById('cfg-project').value = appConfig.projectId;
-      document.getElementById('cfg-database').value = appConfig.databaseId;
-      document.getElementById('cfg-assignments').value = appConfig.assignmentsCollectionId;
-      document.getElementById('cfg-bucket').value = appConfig.bucketId;
-      document.getElementById('cfg-meetings').value = appConfig.meetingsCollectionId;
-      openModal('modal-settings');
-    }
-
-    function saveAppwriteConfig(e) {
-      e.preventDefault();
-      appConfig = {
-        endpoint: document.getElementById('cfg-endpoint').value.trim(),
-        projectId: document.getElementById('cfg-project').value.trim(),
-        databaseId: document.getElementById('cfg-database').value.trim(),
-        assignmentsCollectionId: document.getElementById('cfg-assignments').value.trim(),
-        bucketId: document.getElementById('cfg-bucket').value.trim(),
-        meetingsCollectionId: document.getElementById('cfg-meetings').value.trim()
-      };
-      localStorage.setItem('sipintar13_aw_cfg', JSON.stringify(appConfig));
-      initAppwrite();
-      closeModal('modal-settings');
-      showToast('Konfigurasi Appwrite disimpan', 'success');
-      if (currentUser) syncAllFromCloud(false);
-    }
-
-    function resetDefaultConfig() {
-      appConfig = { ...DEFAULT_CONFIG };
-      localStorage.setItem('sipintar13_aw_cfg', JSON.stringify(appConfig));
-      initAppwrite();
-      openSettingsModal();
-      showToast('Konfigurasi dikembalikan ke ID default SIPINTAR 13', 'info');
-    }
-
-    // =========================================================================
-    // INIT ON LOAD
-    // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      populateClassDropdowns();
-      initAppwrite();
-      lucide.createIcons();
-      if (currentUser) {
-        enterApp();
-      }
-    });
   </script>
 </body>
 </html>
