@@ -242,7 +242,7 @@
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 class="text-lg font-bold text-slate-900">Data Guru &amp; Impor Excel Guru / Siswa (Khusus Admin)</h2>
-              <p class="text-xs text-slate-500">Format 5 kolom resmi: NO, NAMA GURU, NIP / NUPTK, MATA PELAJARAN, MENGAJAR KELAS.</p>
+              <p class="text-xs text-slate-500">Format 5 kolom resmi: NO, NAMA GURU, NIP / NUPTK, MATA PELAJARAN, MENGAJAR KELAS (mendukung merged cell &amp; 2 mapel).</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="downloadGuruTemplate()" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">
@@ -922,7 +922,10 @@
     async function pushAllMasterToCloud() {
       if (!cloudReady) return showToast("Appwrite belum terhubung.", "error");
       const cfg = state.cloudCfg;
-      for (const t of state.teachers) await upsertCloudDoc(cfg.colTeachers, t.nip || docId(), t);
+      for (const t of state.teachers) {
+        const docKey = `${t.nip || ""}_${t.mapel || ""}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36) || docId();
+        await upsertCloudDoc(cfg.colTeachers, docKey, t);
+      }
       for (const s of state.students) await upsertCloudDoc(cfg.colStudents, s.nisn || docId(), s);
       showToast("Data master guru & siswa dikirim ke Appwrite.", "success");
     }
@@ -951,13 +954,23 @@
           return;
         }
       } else if (role === "guru") {
-        const found = state.teachers.find((t) => String(t.nip).trim() === id);
+        const matches = state.teachers.filter((t) => String(t.nip).trim() === id);
+        const found = matches[0];
         if (!found || pass !== String(found.nip).trim()) {
           errEl.textContent = "NIP / NUPTK atau kata sandi guru tidak sesuai.";
           errEl.classList.remove("hidden");
           return;
         }
-        state.session = { role: "guru", id: found.nip, name: found.name, mapel: found.mapel, kelasList: parseKelasList(found.kelas) };
+        const mapelList = [...new Set(matches.map((t) => t.mapel).filter(Boolean))];
+        const kelasSet = new Set();
+        matches.forEach((t) => parseKelasList(t.kelas).forEach((c) => kelasSet.add(c)));
+        state.session = {
+          role: "guru",
+          id: found.nip,
+          name: found.name,
+          mapel: mapelList.join(", "),
+          kelasList: [...kelasSet]
+        };
       } else {
         const found = state.students.find((s) => String(s.nisn).trim() === id);
         if (!found || pass !== String(found.nisn).trim()) {
@@ -1037,10 +1050,15 @@
         return;
       }
 
+      const activeKey = state.selectedGuru
+        ? `${state.selectedGuru.nip}::${state.selectedGuru.mapel || ""}`
+        : "";
+
       chipsEl.innerHTML = teachersForClass.map((t) => {
-        const isActive = state.selectedGuru && state.selectedGuru.nip === t.nip;
+        const key = `${t.nip}::${t.mapel || ""}`;
+        const isActive = activeKey === key;
         return `
-          <button type="button" onclick="selectGuruForKbm('${escapeHtml(t.nip)}')"
+          <button type="button" onclick="selectGuruForKbm('${escapeHtml(t.nip)}','${escapeHtml(t.mapel || "")}')"
             class="px-3.5 py-2 rounded-xl border text-left transition ${isActive
               ? "bg-blue-900 text-white border-blue-900 shadow-sm"
               : "bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-300 hover:border-blue-400"}">
@@ -1051,8 +1069,10 @@
       }).join("");
     }
 
-    function selectGuruForKbm(nip) {
-      const guru = (state.teachers || []).find((t) => String(t.nip) === String(nip));
+    function selectGuruForKbm(nip, mapel = "") {
+      const guru = (state.teachers || []).find(
+        (t) => String(t.nip) === String(nip) && (!mapel || String(t.mapel || "") === String(mapel))
+      );
       if (!guru) return;
       state.selectedGuru = guru;
 
@@ -1060,14 +1080,16 @@
       const mSel = document.getElementById("filterPertemuanMapel");
       const targetMapel = (guru.mapel || "").trim();
       if (targetMapel) {
-        const hasOption = [...mSel.options].some((o) => o.value.toLowerCase() === targetMapel.toLowerCase());
-        if (!hasOption) {
+        const matched = [...mSel.options].find((o) => o.value.toLowerCase() === targetMapel.toLowerCase());
+        if (!matched) {
           const opt = document.createElement("option");
           opt.value = targetMapel;
           opt.textContent = targetMapel;
           mSel.appendChild(opt);
+          mSel.value = targetMapel;
+        } else {
+          mSel.value = matched.value;
         }
-        mSel.value = [...mSel.options].find((o) => o.value.toLowerCase() === targetMapel.toLowerCase())?.value || "ALL";
       }
 
       renderSiswaGuruChips();
@@ -1455,7 +1477,7 @@
 
       document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
       document.getElementById("pId").value = existing?.id || "";
-      document.getElementById("pMapel").value = existing?.mapel || state.session?.mapel || "IPA";
+      document.getElementById("pMapel").value = existing?.mapel || state.session?.mapel?.split(",")[0]?.trim() || "IPA";
       document.getElementById("pJudul").value = existing?.judul || "";
       document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
       document.getElementById("pHari").value = existing?.hari || "Senin";
@@ -2006,16 +2028,64 @@
       const file = e.target.files?.[0];
       if (!file) return;
       const rows = await readExcelRows(file);
-      state.teachers = rows.map((r, i) => ({
-        no: r.NO || i + 1,
-        name: String(r["NAMA GURU"] || r.NAMA || "").trim(),
-        nip: String(r["NIP / NUPTK"] || r.NIP || "").trim(),
-        mapel: String(r["MATA PELAJARAN"] || r.MAPEL || "").trim(),
-        kelas: String(r["MENGAJAR KELAS"] || r.KELAS || "").trim()
-      })).filter((t) => t.name && t.nip);
+
+      let lastNo = "";
+      let lastName = "";
+      let lastNip = "";
+      const parsed = [];
+
+      rows.forEach((r, i) => {
+        const rawNo = String(r.NO ?? "").trim();
+        const rawName = String(r["NAMA GURU"] ?? r.NAMA ?? "").trim();
+        const rawNip = String(r["NIP / NUPTK"] ?? r.NIP ?? "").trim();
+
+        if (rawName || rawNip) {
+          lastNo = rawNo || String(i + 1);
+          lastName = rawName;
+          lastNip = rawNip;
+        } else if (!String(r["MATA PELAJARAN"] ?? r.MAPEL ?? "").trim()) {
+          lastNo = "";
+          lastName = "";
+          lastNip = "";
+          return;
+        }
+
+        const mapelLines = String(r["MATA PELAJARAN"] ?? r.MAPEL ?? "")
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        const kelasLines = String(r["MENGAJAR KELAS"] ?? r.KELAS ?? "")
+          .split(/\r?\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+        const count = Math.max(mapelLines.length, kelasLines.length, 1);
+        for (let k = 0; k < count; k++) {
+          const mapel = mapelLines[k] || mapelLines[0] || "";
+          const kelas = kelasLines[k] || kelasLines[0] || "";
+          if (!lastName || !lastNip || !mapel) continue;
+
+          parsed.push({
+            no: lastNo || i + 1,
+            name: lastName,
+            nip: lastNip,
+            mapel,
+            kelas
+          });
+        }
+      });
+
+      state.teachers = parsed;
       saveJson(STORAGE_KEYS.teachers, state.teachers);
+      if (cloudReady) {
+        for (const t of state.teachers) {
+          const docKey = `${t.nip}_${t.mapel}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36);
+          await upsertCloudDoc(state.cloudCfg.colTeachers, docKey, t);
+        }
+      }
       renderAll();
-      showToast(`Impor ${state.teachers.length} data guru berhasil.`, "success");
+      showToast(`Impor ${state.teachers.length} entri guru/mapel berhasil.`, "success");
     }
 
     async function importSiswaExcel(e) {
