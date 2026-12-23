@@ -153,6 +153,21 @@
 
       <div id="roleBanner" class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs sm:text-sm text-blue-950 flex flex-wrap items-center justify-between gap-2"></div>
 
+      <!-- DAFTAR NAMA GURU PENGAMPU (KHUSUS SISWA: KLIK NAMA GURU -> LANGSUNG BUKA PERTEMUAN KBM) -->
+      <section id="siswaGuruBar" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-2.5 no-print">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-900">Daftar Guru Pengampu Kelas Anda</h2>
+            <p class="text-xs text-slate-500">Klik nama guru untuk langsung membuka pertemuan KBM mata pelajarannya.</p>
+          </div>
+          <button id="btnResetGuruFilter" type="button" onclick="clearGuruSelection()"
+            class="hidden px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+            &times; Tampilkan Semua Guru
+          </button>
+        </div>
+        <div id="siswaGuruChips" class="flex flex-wrap gap-2"></div>
+      </section>
+
       <!-- TAB 1: PERTEMUAN -->
       <section id="tab-pertemuan" class="tab-panel space-y-4">
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 print-sheet space-y-5">
@@ -166,7 +181,7 @@
                 class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-44" />
               <select id="filterPertemuanKelas" onchange="renderPertemuan()"
                 class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"></select>
-              <select id="filterPertemuanMapel" onchange="renderPertemuan()"
+              <select id="filterPertemuanMapel" onchange="onMapelFilterChange()"
                 class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white">
                 <option value="ALL">Semua Mapel</option>
               </select>
@@ -416,7 +431,11 @@
           <span id="docModalBadge" class="px-2 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold shrink-0">PDF</span>
           <h3 id="docModalTitle" class="font-bold text-sm sm:text-base truncate">Pratinjau Dokumen</h3>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <a id="docOfficeBtn" href="#" target="_blank" rel="noopener noreferrer"
+            class="hidden px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">
+            Buka di Office Viewer
+          </a>
           <a id="docDownloadBtn" href="#" target="_blank" rel="noopener noreferrer" download
             class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
             ⬇ Download File
@@ -437,7 +456,7 @@
         <div id="docModalRich" class="hidden w-full h-full overflow-y-auto bg-white text-slate-900 p-5 sm:p-8"></div>
       </div>
       <div class="px-4 py-2 text-[11px] text-slate-400 bg-slate-950 border-t border-slate-800 shrink-0">
-        Pratinjau Word (.docx) otomatis memakai parser lokal bila memungkinkan; jika terblokir CORS/izin file, gunakan <strong>Download File</strong>.
+        Pratinjau Word (.docx) otomatis memakai parser lokal + fallback proxy; jika file privat/terblokir CORS, klik <strong>Download File</strong> atau <strong>Buka di Office Viewer</strong>.
       </div>
     </div>
   </div>
@@ -559,7 +578,25 @@
   </div>
 
   <script>
-    const SCHOOL_LOGO_DATA_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAOoAAAEECAYAAAAmragIAAABCGlDQ1BJQ0MgUHJvZmlsZQAAeJxjYGA8wQAELAYMDLl5JUVB7k4KEZFRCuwPGBiBEAwSk4sLGHADoKpv1yBqL+viUYcLcKakFicD6Q9ArFIEtBxopAiQLZIOYWuA2EkQtg2IXV5SUAJkB4DYRSFBzkB2CpCtkY7ETkJiJxcUgdT3ANk2uTmlyQh3M/Ck5oUGA2kOIJZhKGYIYnBncAL5H6IkfxEDg8VXBgbmCQixpJkMDNtbGRgkbiHEVBYwMPC3MDBsO48QQ4RJQWJRIliIBYiZ0tIYGD4tZ2DgjWRgEL7AwMAVDQsIHG5TALvNnSEfCNMZchhSgSKeDHkMyQx6QJYRgwGDIYMZAKbWPz9HbOBQAAEAAElFTkSuQmCC";
+    const SCHOOL_LOGO_URL = "https://i.ibb.co.com/Zz9dbRD/logosmp13.png";
+
+    const SCHOOL_LOGO_FALLBACK_SVG =
+      "data:image/svg+xml;utf8," +
+      encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+          <defs>
+            <linearGradient id="smpGrad" x1="15" y1="10" x2="105" y2="110" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#0f294a"/>
+              <stop offset="55%" stop-color="#1d4ed8"/>
+              <stop offset="100%" stop-color="#38bdf8"/>
+            </linearGradient>
+          </defs>
+          <path d="M60 8 L104 24 V58 C104 86 85 104 60 114 C35 104 16 86 16 58 V24 Z" fill="url(#smpGrad)" stroke="#e0f2fe" stroke-width="3"/>
+          <path d="M60 28 L88 42 L60 56 L32 42 Z" fill="#ffffff"/>
+          <path d="M40 50 V66 C40 73 49 78 60 78 C71 78 80 73 80 66 V50 L60 60 Z" fill="#bae6fd"/>
+          <text x="60" y="96" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="14" font-weight="700">SMPN 13</text>
+        </svg>
+      `);
 
     const DEFAULT_CLOUD_CONFIG = {
       endpoint: "https://sgp.cloud.appwrite.io/v1",
@@ -580,7 +617,8 @@
       students: "sipintar13_students_v1",
       meetings: "sipintar13_meetings_v1",
       assignments: "sipintar13_assignments_v1",
-      submissions: "sipintar13_submissions_v1"
+      submissions: "sipintar13_submissions_v1",
+      logoUrl: "sipintar13_logo_url_v1"
     };
 
     const DEFAULT_TEACHERS = [
@@ -660,6 +698,7 @@
 
     let state = {
       session: null,
+      selectedGuru: null,
       cloudCfg: loadCloudConfig(),
       teachers: loadJson(STORAGE_KEYS.teachers, DEFAULT_TEACHERS),
       students: loadJson(STORAGE_KEYS.students, DEFAULT_STUDENTS),
@@ -685,7 +724,7 @@
 
     function safeUrl(url = "") {
       const u = String(url).trim();
-      if (/^(https?:\/\/|data:image\/|data:application\/pdf)/i.test(u)) return u;
+      if (/^(https?:\/\/|data:image\/|data:application\/pdf|data:application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|data:application\/msword)/i.test(u)) return u;
       return "#";
     }
 
@@ -699,16 +738,25 @@
       setTimeout(() => el.remove(), 3500);
     }
 
+    function resolveSchoolLogoSrc() {
+      const customLogo = (localStorage.getItem(STORAGE_KEYS.logoUrl) || "").trim();
+      return customLogo || SCHOOL_LOGO_URL;
+    }
+
     function initLogos() {
+      const primarySrc = resolveSchoolLogoSrc();
       ["loginLogoImg", "headerLogoImg", "kopLogoImg"].forEach((id) => {
         const img = document.getElementById(id);
         if (!img) return;
-        if (SCHOOL_LOGO_DATA_URI) {
-          img.src = SCHOOL_LOGO_DATA_URI;
+        img.referrerPolicy = "no-referrer";
+        img.onerror = () => {
+          if (img.src !== SCHOOL_LOGO_FALLBACK_SVG) {
+            img.src = SCHOOL_LOGO_FALLBACK_SVG;
+          }
           img.classList.remove("hidden");
-        } else {
-          img.classList.add("hidden");
-        }
+        };
+        img.src = primarySrc;
+        img.classList.remove("hidden");
       });
     }
 
@@ -920,12 +968,14 @@
         state.session = { role: "siswa", id: found.nisn, name: found.nama, kelas: found.kelas };
       }
 
+      state.selectedGuru = null;
       saveJson(STORAGE_KEYS.session, state.session);
       enterApp();
     });
 
     function logout() {
       state.session = null;
+      state.selectedGuru = null;
       localStorage.removeItem(STORAGE_KEYS.session);
       document.getElementById("appScreen").classList.add("hidden");
       document.getElementById("loginScreen").classList.remove("hidden");
@@ -937,6 +987,7 @@
     }
 
     function enterApp() {
+      initLogos();
       const s = state.session;
       if (!s) return;
       document.getElementById("loginScreen").classList.add("hidden");
@@ -953,10 +1004,11 @@
       document.getElementById("tugasForm").classList.toggle("hidden", !isStaff);
       document.getElementById("btnBulkCleanTugas").classList.toggle("hidden", !isStaff);
       document.getElementById("btnExportNilai").classList.toggle("hidden", !isStaff);
+      document.getElementById("siswaGuruBar").classList.toggle("hidden", s.role !== "siswa");
 
       const banner = document.getElementById("roleBanner");
       if (s.role === "siswa") {
-        banner.innerHTML = `<span><strong>Mode Siswa:</strong> Anda melihat pertemuan &amp; tugas kelas <strong>${escapeHtml(s.kelas)}</strong>. Bisa mengunggah beberapa foto/dokumen sekaligus.</span>`;
+        banner.innerHTML = `<span><strong>Mode Siswa:</strong> Klik nama guru di bawah untuk langsung membuka pertemuan KBM. Kelas Anda: <strong>${escapeHtml(s.kelas)}</strong>.</span>`;
       } else if (s.role === "guru") {
         banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola pertemuan, terbitkan tugas, revisi nilai (0–100), ekspor rekap Excel, dan bersihkan file tugas yang sudah dinilai.</span>`;
       } else {
@@ -965,6 +1017,79 @@
 
       populateClassSelects();
       syncFromCloud(false);
+    }
+
+    function renderSiswaGuruChips() {
+      const s = state.session;
+      if (!s || s.role !== "siswa") return;
+
+      const teachersForClass = (state.teachers || []).filter((t) => {
+        const kList = parseKelasList(t.kelas);
+        return !kList.length || kList.includes(s.kelas);
+      });
+
+      const chipsEl = document.getElementById("siswaGuruChips");
+      const resetBtn = document.getElementById("btnResetGuruFilter");
+      resetBtn.classList.toggle("hidden", !state.selectedGuru);
+
+      if (!teachersForClass.length) {
+        chipsEl.innerHTML = `<span class="text-xs text-slate-400">Belum ada data guru terdaftar untuk kelas ${escapeHtml(s.kelas)}.</span>`;
+        return;
+      }
+
+      chipsEl.innerHTML = teachersForClass.map((t) => {
+        const isActive = state.selectedGuru && state.selectedGuru.nip === t.nip;
+        return `
+          <button type="button" onclick="selectGuruForKbm('${escapeHtml(t.nip)}')"
+            class="px-3.5 py-2 rounded-xl border text-left transition ${isActive
+              ? "bg-blue-900 text-white border-blue-900 shadow-sm"
+              : "bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-300 hover:border-blue-400"}">
+            <div class="text-xs font-bold">${escapeHtml(t.name)}</div>
+            <div class="text-[11px] ${isActive ? "text-sky-200" : "text-slate-500"}">${escapeHtml(t.mapel || "Mapel")}</div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function selectGuruForKbm(nip) {
+      const guru = (state.teachers || []).find((t) => String(t.nip) === String(nip));
+      if (!guru) return;
+      state.selectedGuru = guru;
+
+      switchTab("pertemuan");
+      const mSel = document.getElementById("filterPertemuanMapel");
+      const targetMapel = (guru.mapel || "").trim();
+      if (targetMapel) {
+        const hasOption = [...mSel.options].some((o) => o.value.toLowerCase() === targetMapel.toLowerCase());
+        if (!hasOption) {
+          const opt = document.createElement("option");
+          opt.value = targetMapel;
+          opt.textContent = targetMapel;
+          mSel.appendChild(opt);
+        }
+        mSel.value = [...mSel.options].find((o) => o.value.toLowerCase() === targetMapel.toLowerCase())?.value || "ALL";
+      }
+
+      renderSiswaGuruChips();
+      renderPertemuan();
+      document.getElementById("tab-pertemuan")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast(`Pertemuan KBM: ${guru.name} (${guru.mapel || "Mapel"})`, "success");
+    }
+
+    function clearGuruSelection() {
+      state.selectedGuru = null;
+      document.getElementById("filterPertemuanMapel").value = "ALL";
+      renderSiswaGuruChips();
+      renderPertemuan();
+    }
+
+    function onMapelFilterChange() {
+      if (state.selectedGuru) {
+        const currentM = document.getElementById("filterPertemuanMapel").value;
+        if (currentM !== state.selectedGuru.mapel) state.selectedGuru = null;
+        renderSiswaGuruChips();
+      }
+      renderPertemuan();
     }
 
     function populateClassSelects() {
@@ -1002,6 +1127,7 @@
     }
 
     function renderAll() {
+      renderSiswaGuruChips();
       renderPertemuan();
       renderTugas();
       if (state.session?.role === "admin") renderAdminMaster();
@@ -1030,7 +1156,7 @@
           if (kList.length && !kList.includes(s.kelas)) return false;
         }
         if (kFilter !== "ALL" && kList.length && !kList.includes(kFilter)) return false;
-        if (mFilter !== "ALL" && m.mapel !== mFilter) return false;
+        if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
         if (q) {
           const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -1049,7 +1175,8 @@
         return String(a.tanggal || "").localeCompare(String(b.tanggal || ""));
       });
 
-      document.getElementById("pertemuanSubtitle").textContent = `Menampilkan ${list.length} pertemuan`;
+      const guruLabel = state.selectedGuru ? ` • Guru: ${state.selectedGuru.name}` : "";
+      document.getElementById("pertemuanSubtitle").textContent = `Menampilkan ${list.length} pertemuan${guruLabel}`;
 
       const box = document.getElementById("pertemuanList");
       if (!list.length) {
@@ -1138,12 +1265,20 @@
 
     async function fetchArrayBufferFromUrl(url) {
       if (String(url).startsWith("data:")) return dataUrlToArrayBuffer(url);
-      const resp = await fetch(url, { mode: "cors" });
-      if (!resp.ok) throw new Error("Gagal memuat file");
-      return await resp.arrayBuffer();
+      try {
+        const resp = await fetch(url, { mode: "cors" });
+        if (resp.ok) return await resp.arrayBuffer();
+      } catch {}
+      const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+      const proxyResp = await fetch(proxyUrl);
+      if (!proxyResp.ok) throw new Error("Gagal memuat file");
+      return await proxyResp.arrayBuffer();
     }
 
     function renderDocFallbackCard(richEl, title, dlUrl, isWord, isPpt, reasonText = "") {
+      const officeUrl = /^https?:\/\//i.test(dlUrl)
+        ? `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(dlUrl)}`
+        : "";
       richEl.innerHTML = `
         <div class="max-w-md mx-auto my-10 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center space-y-3">
           <div class="text-4xl">${isWord ? "📝" : isPpt ? "📊" : "📄"}</div>
@@ -1156,6 +1291,12 @@
               class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
               ⬇ Download File
             </a>
+            ${officeUrl ? `
+              <a href="${escapeHtml(officeUrl)}" target="_blank" rel="noopener noreferrer"
+                class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">
+                Buka di Office Viewer
+              </a>
+            ` : ""}
             <a href="${escapeHtml(safeUrl(dlUrl))}" target="_blank" rel="noopener noreferrer"
               class="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold">
               Buka di Tab Baru
@@ -1168,7 +1309,7 @@
       richEl.innerHTML = `<div class="max-w-3xl mx-auto text-center py-12 text-slate-500 text-sm">Memuat pratinjau dokumen...</div>`;
       const lower = `${title} ${url}`.toLowerCase();
       try {
-        if (isWord && (/\.docx(\?|#|\s|$)/.test(lower) || String(url).includes("wordprocessingml")) && window.mammoth) {
+        if (isWord && !/\.doc(\?|#|\s|$)/.test(lower.replace(/\.docx/, "")) && window.mammoth) {
           const buf = await fetchArrayBufferFromUrl(url);
           const result = await window.mammoth.convertToHtml({ arrayBuffer: buf });
           richEl.innerHTML = `
@@ -1225,7 +1366,7 @@
         dlUrl,
         isWord,
         isPpt,
-        "Browser/server memblokir pembacaan langsung (.doc/.docx lama atau CORS). Unduh file untuk membukanya."
+        "Browser/server memblokir pembacaan langsung (.doc lama atau file privat). Klik Download File atau Buka di Office Viewer."
       );
     }
 
@@ -1242,6 +1383,7 @@
       const img = document.getElementById("docModalImg");
       const rich = document.getElementById("docModalRich");
       const dl = document.getElementById("docDownloadBtn");
+      const officeBtn = document.getElementById("docOfficeBtn");
 
       let dlUrl = String(url);
       if (dlUrl.includes("/storage/buckets/") && dlUrl.includes("/view")) {
@@ -1251,6 +1393,13 @@
       document.getElementById("docModalTitle").textContent = title || "Pratinjau Dokumen";
       dl.href = safeUrl(dlUrl);
       dl.setAttribute("download", title || "dokumen");
+
+      if ((isWord || isPpt) && /^https?:\/\//i.test(url)) {
+        officeBtn.href = `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}`;
+        officeBtn.classList.remove("hidden");
+      } else {
+        officeBtn.classList.add("hidden");
+      }
 
       frame.classList.add("hidden");
       frame.src = "";
