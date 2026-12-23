@@ -378,12 +378,12 @@
     </div>
   </div>
 
-  <!-- MODAL PEMUTAR YOUTUBE NOCOKIE -->
+  <!-- MODAL PEMUTAR VIDEO -->
   <div id="ytModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50" onclick="if(event.target===this) closeYouTubeModal()">
     <div class="bg-slate-950 text-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-800">
       <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800">
         <div class="min-w-0">
-          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Mode Privasi (youtube-nocookie.com)</div>
+          <div class="text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Pemutar Video Pembelajaran</div>
           <h3 id="ytModalTitle" class="font-bold text-sm sm:text-base truncate">Video Pembelajaran</h3>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -399,11 +399,11 @@
       </div>
       <div class="aspect-video bg-black">
         <iframe id="ytModalFrame" class="w-full h-full" src="" title="Video Pembelajaran"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowfullscreen></iframe>
       </div>
       <div class="px-4 py-2.5 text-[11px] text-slate-400 bg-slate-900">
-        Catatan: Mode <code>youtube-nocookie</code> mengurangi cookie pelacakan, namun iklan dari pemilik video/YouTube tetap bisa muncul sesuai kebijakan resmi YouTube. Jika pemutar gagal tampil, klik <strong>Buka di Tab Baru</strong>.
+        Iklan YouTube dikontrol langsung oleh server YouTube dan tidak dapat dihapus total dari halaman HTML. Untuk pengalaman bebas iklan, unggah video ke Google Drive / Appwrite Storage atau gunakan <strong>Buka di Tab Baru</strong>.
       </div>
     </div>
   </div>
@@ -437,7 +437,7 @@
         <div id="docModalRich" class="hidden w-full h-full overflow-y-auto bg-white text-slate-900 p-5 sm:p-8"></div>
       </div>
       <div class="px-4 py-2 text-[11px] text-slate-400 bg-slate-950 border-t border-slate-800 shrink-0">
-        Semua lampiran (PDF, Foto, Word, &amp; PowerPoint) ditampilkan pratinjau dulu di layar. Klik <strong>Download File</strong> di pojok kanan atas untuk menyimpan ke perangkat.
+        Pratinjau Word (.docx) otomatis memakai parser lokal bila memungkinkan; jika terblokir CORS/izin file, gunakan <strong>Download File</strong>.
       </div>
     </div>
   </div>
@@ -784,10 +784,24 @@
       if (!doc) return null;
       if (doc.payload) {
         try {
-          return { ...JSON.parse(doc.payload), _docId: doc.$id };
+          const parsed = JSON.parse(doc.payload);
+          return { ...parsed, id: parsed.id || doc.$id, _docId: doc.$id };
         } catch {}
       }
       return { ...doc, id: doc.id || doc.$id, _docId: doc.$id };
+    }
+
+    function normalizeMeeting(m) {
+      const rawClasses = m.kelasList ?? m.kelas ?? m.rombel ?? [];
+      const kelasList = parseKelasList(rawClasses);
+      const vis = m.visible === false || String(m.visible).toLowerCase() === "false" ? false : true;
+      return {
+        ...m,
+        id: m.id || m._docId || docId(),
+        kelasList,
+        visible: vis,
+        resources: Array.isArray(m.resources) ? m.resources : []
+      };
     }
 
     function docId() {
@@ -844,7 +858,7 @@
 
         if (tDocs.length) { state.teachers = tDocs; saveJson(STORAGE_KEYS.teachers, state.teachers); }
         if (sDocs.length) { state.students = sDocs; saveJson(STORAGE_KEYS.students, state.students); }
-        if (mDocs.length) { state.meetings = mDocs; saveJson(STORAGE_KEYS.meetings, state.meetings); }
+        if (mDocs.length) { state.meetings = mDocs.map(normalizeMeeting); saveJson(STORAGE_KEYS.meetings, state.meetings); }
         if (aDocs.length) { state.assignments = aDocs; saveJson(STORAGE_KEYS.assignments, state.assignments); }
         if (subDocs.length) { state.submissions = subDocs; saveJson(STORAGE_KEYS.submissions, state.submissions); }
 
@@ -1001,22 +1015,21 @@
       const mFilter = document.getElementById("filterPertemuanMapel").value || "ALL";
       const sort = document.getElementById("sortPertemuan").value;
 
-      const mapelSet = new Set(state.meetings.map((m) => m.mapel).filter(Boolean));
+      const normalizedMeetings = (state.meetings || []).map(normalizeMeeting);
+      const mapelSet = new Set(normalizedMeetings.map((m) => m.mapel).filter(Boolean));
       const mSel = document.getElementById("filterPertemuanMapel");
       const prevM = mSel.value;
       mSel.innerHTML = `<option value="ALL">Semua Mapel</option>` +
         [...mapelSet].map((mp) => `<option value="${escapeHtml(mp)}">${escapeHtml(mp)}</option>`).join("");
       if ([...mapelSet].includes(prevM)) mSel.value = prevM;
 
-      let list = state.meetings.filter((m) => {
-        const kList = parseKelasList(m.kelasList);
+      let list = normalizedMeetings.filter((m) => {
+        const kList = m.kelasList;
         if (s.role === "siswa") {
           if (!m.visible) return false;
-          if (!kList.includes(s.kelas)) return false;
-        } else if (s.role === "guru" && s.kelasList?.length) {
-          if (!kList.some((c) => s.kelasList.includes(c))) return false;
+          if (kList.length && !kList.includes(s.kelas)) return false;
         }
-        if (kFilter !== "ALL" && !kList.includes(kFilter)) return false;
+        if (kFilter !== "ALL" && kList.length && !kList.includes(kFilter)) return false;
         if (mFilter !== "ALL" && m.mapel !== mFilter) return false;
         if (q) {
           const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
@@ -1045,7 +1058,7 @@
       }
 
       box.innerHTML = list.map((m) => {
-        const kList = parseKelasList(m.kelasList);
+        const kList = m.kelasList;
         const resHtml = (m.resources || []).map((r) => {
           const ytId = extractYouTubeId(r.url);
           if (ytId) {
@@ -1070,8 +1083,8 @@
                   ${kList.map((c) => `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">Kelas ${escapeHtml(c)}</span>`).join("")}
                   ${!m.visible ? `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-bold">Tersembunyi</span>` : ""}
                 </div>
-                <h3 class="font-bold text-slate-900 text-base mt-1">${escapeHtml(m.judul)}</h3>
-                <div class="text-xs text-slate-500">${escapeHtml(m.hari || "")}, ${escapeHtml(m.tanggal || "")}</div>
+                <h3 class="font-bold text-slate-900 text-base mt-1">${escapeHtml(m.judul || "Pertemuan")}</h3>
+                <div class="text-xs text-slate-500">${escapeHtml(m.hari || "")}${m.tanggal ? `, ${escapeHtml(m.tanggal)}` : ""}</div>
               </div>
               ${canEdit ? `
                 <div class="flex items-center gap-1.5 no-print">
@@ -1104,7 +1117,7 @@
 
     function openYouTubeModal(videoId, title) {
       document.getElementById("ytModalTitle").textContent = title || "Video Pembelajaran";
-      document.getElementById("ytModalFrame").src = `https://www.youtube-nocookie.com/embed/${videoId}?rel=0`;
+      document.getElementById("ytModalFrame").src = `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`;
       document.getElementById("ytOpenTabBtn").href = `https://www.youtube.com/watch?v=${videoId}`;
       document.getElementById("ytModal").classList.remove("hidden");
     }
@@ -1125,9 +1138,30 @@
 
     async function fetchArrayBufferFromUrl(url) {
       if (String(url).startsWith("data:")) return dataUrlToArrayBuffer(url);
-      const resp = await fetch(url);
+      const resp = await fetch(url, { mode: "cors" });
       if (!resp.ok) throw new Error("Gagal memuat file");
       return await resp.arrayBuffer();
+    }
+
+    function renderDocFallbackCard(richEl, title, dlUrl, isWord, isPpt, reasonText = "") {
+      richEl.innerHTML = `
+        <div class="max-w-md mx-auto my-10 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center space-y-3">
+          <div class="text-4xl">${isWord ? "📝" : isPpt ? "📊" : "📄"}</div>
+          <div class="font-bold text-slate-900 text-base break-all">${escapeHtml(title)}</div>
+          <p class="text-xs text-slate-600">
+            ${escapeHtml(reasonText || "Pratinjau langsung tidak tersedia untuk tautan ini. Unduh file untuk membuka di aplikasi Word/PPT.")}
+          </p>
+          <div class="flex flex-wrap justify-center gap-2 pt-1">
+            <a href="${escapeHtml(safeUrl(dlUrl))}" target="_blank" rel="noopener noreferrer" download="${escapeHtml(title)}"
+              class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+              ⬇ Download File
+            </a>
+            <a href="${escapeHtml(safeUrl(dlUrl))}" target="_blank" rel="noopener noreferrer"
+              class="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold">
+              Buka di Tab Baru
+            </a>
+          </div>
+        </div>`;
     }
 
     async function renderOfflineOfficePreview(url, title, isWord, isPpt, richEl, dlUrl) {
@@ -1185,18 +1219,14 @@
         console.warn("Offline Office preview fallback:", err);
       }
 
-      richEl.innerHTML = `
-        <div class="max-w-md mx-auto my-10 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center space-y-3">
-          <div class="text-4xl">${isWord ? "📝" : isPpt ? "📊" : "📄"}</div>
-          <div class="font-bold text-slate-900 text-base break-all">${escapeHtml(title)}</div>
-          <p class="text-xs text-slate-600">
-            Format file ini siap diunduh untuk dibuka langsung di aplikasi Microsoft Word / PowerPoint pada perangkat Anda.
-          </p>
-          <a href="${escapeHtml(safeUrl(dlUrl))}" download="${escapeHtml(title)}"
-            class="inline-block px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
-            ⬇ Download File Sekarang
-          </a>
-        </div>`;
+      renderDocFallbackCard(
+        richEl,
+        title,
+        dlUrl,
+        isWord,
+        isPpt,
+        "Browser/server memblokir pembacaan langsung (.doc/.docx lama atau CORS). Unduh file untuk membukanya."
+      );
     }
 
     function openDocModal(url, title = "Pratinjau Dokumen") {
@@ -1206,7 +1236,6 @@
       const isPdf = String(url).startsWith("data:application/pdf") || /\.pdf(\?|#|\s|$)/.test(lower);
       const isWord = /\.(doc|docx)(\?|#|\s|$)/.test(lower) || lower.includes("msword") || lower.includes("wordprocessingml");
       const isPpt = /\.(ppt|pptx)(\?|#|\s|$)/.test(lower) || lower.includes("ms-powerpoint") || lower.includes("presentationml");
-      const isHttp = /^https?:\/\//i.test(String(url));
 
       const badge = document.getElementById("docModalBadge");
       const frame = document.getElementById("docModalFrame");
@@ -1236,13 +1265,8 @@
         img.src = url;
       } else if (isWord || isPpt) {
         badge.textContent = isWord ? "WORD" : "PPT";
-        if (isHttp) {
-          frame.classList.remove("hidden");
-          frame.src = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}`;
-        } else {
-          rich.classList.remove("hidden");
-          renderOfflineOfficePreview(url, title, isWord, isPpt, rich, dlUrl);
-        }
+        rich.classList.remove("hidden");
+        renderOfflineOfficePreview(url, title, isWord, isPpt, rich, dlUrl);
       } else {
         badge.textContent = isPdf ? "PDF" : "DOKUMEN";
         frame.classList.remove("hidden");
@@ -1270,8 +1294,8 @@
         ? state.session.kelasList
         : ALL_CLASSES;
 
-      const existing = id ? state.meetings.find((m) => m.id === id) : null;
-      const checkedSet = new Set(parseKelasList(existing?.kelasList));
+      const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
+      const checkedSet = new Set(existing?.kelasList || []);
 
       checklist.innerHTML = allowed.map((c) => `
         <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
@@ -1280,7 +1304,7 @@
         </label>
       `).join("");
 
-      document.getElementById("pertemuanModalTitle").textContent = existing ? "Edit Pertemuan" : "Tambah Pertemuan";
+      document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
       document.getElementById("pId").value = existing?.id || "";
       document.getElementById("pMapel").value = existing?.mapel || state.session?.mapel || "IPA";
       document.getElementById("pJudul").value = existing?.judul || "";
@@ -1460,7 +1484,7 @@
                 ${attButtons ? `<div class="flex flex-wrap gap-1.5">${attButtons}</div>` : `<div class="text-[11px] text-slate-400">Tidak ada file lampiran (sudah dibersihkan / catatan saja).</div>`}
                 <div class="text-xs">
                   ${hasScore
-                    ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">Nilai: ${escapeHtml(String(sub.nilai))} / 100</span>`
+                    ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">Nilai: ${escapeHtml(String(sub.nilai))}</span>`
                     : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">Belum dinilai</span>`}
                   ${sub.feedback ? `<span class="text-slate-600 ml-1.5">— ${escapeHtml(sub.feedback)}</span>` : ""}
                 </div>
