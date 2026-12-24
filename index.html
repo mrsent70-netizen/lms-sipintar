@@ -86,7 +86,7 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
           <button type="button" onclick="syncFromCloud(true)"
             class="px-3 py-1.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-300/40 text-xs font-semibold transition">
             ↻ Sinkronkan
@@ -176,24 +176,24 @@
               <h2 class="text-lg font-bold text-slate-900">Pertemuan Pembelajaran per Kelas &amp; Mapel</h2>
               <p id="pertemuanSubtitle" class="text-xs text-slate-500"></p>
             </div>
-            <div class="flex flex-wrap items-center gap-2 no-print">
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto no-print">
               <input id="searchPertemuan" type="search" oninput="renderPertemuan()" placeholder="Cari topik/catatan..."
-                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-44" />
+                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-full sm:w-44" />
               <select id="filterPertemuanKelas" onchange="renderPertemuan()"
-                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white"></select>
+                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-full sm:w-auto"></select>
               <select id="filterPertemuanMapel" onchange="onMapelFilterChange()"
-                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white">
+                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-full sm:w-auto">
                 <option value="ALL">Semua Mapel</option>
               </select>
               <select id="sortPertemuan" onchange="renderPertemuan()"
-                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white">
+                class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-full sm:w-auto">
                 <option value="pertemuan_asc" selected>Urut: Pertemuan 1 → N</option>
                 <option value="pertemuan_desc">Urut: Pertemuan N → 1</option>
                 <option value="tanggal_desc">Urut: Tanggal Terbaru</option>
                 <option value="tanggal_asc">Urut: Tanggal Terlama</option>
               </select>
               <button id="btnTambahPertemuan" type="button" onclick="openPertemuanModal()"
-                class="hidden px-4 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold">
+                class="hidden px-4 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold w-full sm:w-auto">
                 + Tambah Pertemuan
               </button>
             </div>
@@ -713,6 +713,43 @@
       localStorage.setItem(key, JSON.stringify(value));
     }
 
+    function normalizeKelasCode(val = "") {
+      return String(val)
+        .replace(/kelas/gi, "")
+        .replace(/\s+/g, "")
+        .replace(/[–—]/g, "-")
+        .trim();
+    }
+
+    function parseKelasList(raw) {
+      const chunks = Array.isArray(raw)
+        ? raw.flatMap((x) => String(x).split(/[,;\n]+/))
+        : String(raw || "").split(/[,;\n]+/);
+
+      const result = new Set();
+
+      for (const part of chunks) {
+        const clean = normalizeKelasCode(part);
+        if (!clean) continue;
+
+        const rangeMatch = clean.match(/^(\d+)\.(\d+)-(\d+)\.(\d+)$/) || clean.match(/^(\d+)\.(\d+)-(\d+)$/);
+        if (rangeMatch) {
+          const tingkat = Number(rangeMatch[1]);
+          const startRombel = Number(rangeMatch[2]);
+          const endRombel = Number(rangeMatch[4] ?? rangeMatch[3]);
+          if (startRombel <= endRombel) {
+            for (let r = startRombel; r <= endRombel; r++) {
+              result.add(`${tingkat}.${r}`);
+            }
+            continue;
+          }
+        }
+        result.add(clean);
+      }
+
+      return [...result];
+    }
+
     function getGuruName(t = {}) {
       return String(t.name || t.nama || t.namaGuru || t["NAMA GURU"] || "").trim();
     }
@@ -721,14 +758,14 @@
       const nip = String(t.nip || t.NIP || t["NIP / NUPTK"] || "").trim();
       const mapel = String(t.mapel || t.MAPEL || t["MATA PELAJARAN"] || "").trim();
       const kelasRaw = t.kelas ?? t.KELAS ?? t["MENGAJAR KELAS"] ?? "";
-      const kelas = Array.isArray(kelasRaw) ? kelasRaw.join(", ") : String(kelasRaw || "").trim();
+      const kelasList = parseKelasList(kelasRaw);
       return {
         ...t,
         no: t.no || idx + 1,
         name: getGuruName(t),
         nip,
         mapel,
-        kelas
+        kelas: kelasList.join(", ")
       };
     }
 
@@ -967,7 +1004,23 @@
             }
           }
         }
-        if (sDocs.length) { state.students = sDocs; saveJson(STORAGE_KEYS.students, state.students); }
+        if (sDocs.length) {
+          state.students = sDocs.map((st) => ({
+            ...st,
+            nisn: String(st.nisn || "").trim(),
+            nama: String(st.nama || st["NAMA SISWA"] || "").trim(),
+            kelas: normalizeKelasCode(st.kelas || st.KELAS || "")
+          }));
+          saveJson(STORAGE_KEYS.students, state.students);
+          if (state.session?.role === "siswa") {
+            const matchedSiswa = state.students.find((st) => String(st.nisn) === String(state.session.id));
+            if (matchedSiswa?.kelas) {
+              state.session.kelas = matchedSiswa.kelas;
+              saveJson(STORAGE_KEYS.session, state.session);
+              document.getElementById("userMetaDisplay").textContent = `SISWA • Kelas ${state.session.kelas}`;
+            }
+          }
+        }
         if (mDocs.length) { state.meetings = mDocs.map(normalizeMeeting); saveJson(STORAGE_KEYS.meetings, state.meetings); }
         if (aDocs.length) { state.assignments = aDocs; saveJson(STORAGE_KEYS.assignments, state.assignments); }
         if (subDocs.length) { state.submissions = subDocs; saveJson(STORAGE_KEYS.submissions, state.submissions); }
@@ -989,7 +1042,12 @@
         const docKey = `${t.nip || ""}_${t.mapel || ""}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36) || docId();
         await upsertCloudDoc(cfg.colTeachers, docKey, t);
       }
-      for (const s of state.students) await upsertCloudDoc(cfg.colStudents, s.nisn || docId(), s);
+      for (const s of state.students) {
+        await upsertCloudDoc(cfg.colStudents, s.nisn || docId(), {
+          ...s,
+          kelas: normalizeKelasCode(s.kelas)
+        });
+      }
       showToast("Data master guru & siswa dikirim ke Appwrite.", "success");
     }
 
@@ -1041,7 +1099,7 @@
           errEl.classList.remove("hidden");
           return;
         }
-        state.session = { role: "siswa", id: found.nisn, name: found.nama, kelas: found.kelas };
+        state.session = { role: "siswa", id: found.nisn, name: found.nama, kelas: normalizeKelasCode(found.kelas) };
       }
 
       state.selectedGuru = null;
@@ -1057,15 +1115,12 @@
       document.getElementById("loginScreen").classList.remove("hidden");
     }
 
-    function parseKelasList(raw) {
-      if (Array.isArray(raw)) return raw.map((x) => String(x).trim()).filter(Boolean);
-      return String(raw || "").split(",").map((x) => x.trim()).filter(Boolean);
-    }
-
     function enterApp() {
       initLogos();
       const s = state.session;
       if (!s) return;
+      if (s.role === "siswa") s.kelas = normalizeKelasCode(s.kelas);
+
       document.getElementById("loginScreen").classList.add("hidden");
       document.getElementById("appScreen").classList.remove("hidden");
 
@@ -1106,9 +1161,10 @@
       const s = state.session;
       if (!s || s.role !== "siswa") return;
 
+      const siswaKelas = normalizeKelasCode(s.kelas);
       const teachersForClass = (state.teachers || []).filter((t) => {
         const kList = parseKelasList(t.kelas);
-        return !kList.length || kList.includes(s.kelas);
+        return kList.includes(siswaKelas);
       });
 
       const chipsEl = document.getElementById("siswaGuruChips");
@@ -1116,15 +1172,23 @@
       resetBtn.classList.toggle("hidden", !state.selectedGuru);
 
       if (!teachersForClass.length) {
-        chipsEl.innerHTML = `<span class="text-xs text-slate-400">Belum ada data guru terdaftar untuk kelas ${escapeHtml(s.kelas)}.</span>`;
+        chipsEl.innerHTML = `<span class="text-xs text-slate-400">Belum ada data guru terdaftar untuk kelas ${escapeHtml(siswaKelas)}.</span>`;
         return;
       }
+
+      const seen = new Set();
+      const uniqueTeachers = teachersForClass.filter((t) => {
+        const key = `${String(t.nip || "").trim()}::${String(t.mapel || "").trim().toLowerCase()}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
 
       const activeKey = state.selectedGuru
         ? `${state.selectedGuru.nip}::${state.selectedGuru.mapel || ""}`
         : "";
 
-      chipsEl.innerHTML = teachersForClass.map((t) => {
+      chipsEl.innerHTML = uniqueTeachers.map((t) => {
         const guruName = getGuruName(t) || `Guru (${t.nip || "NIP"})`;
         const key = `${t.nip}::${t.mapel || ""}`;
         const isActive = activeKey === key;
@@ -1193,7 +1257,7 @@
 
       let classes = ALL_CLASSES;
       if (s.role === "guru" && s.kelasList?.length) classes = s.kelasList;
-      if (s.role === "siswa") classes = [s.kelas];
+      if (s.role === "siswa") classes = [normalizeKelasCode(s.kelas)];
 
       filterP.innerHTML = (s.role === "siswa" ? "" : `<option value="ALL">Semua Kelas</option>`) +
         classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
@@ -1202,8 +1266,8 @@
       tugasK.innerHTML = classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
 
       if (s.role === "siswa") {
-        filterP.value = s.kelas;
-        filterT.value = s.kelas;
+        filterP.value = normalizeKelasCode(s.kelas);
+        filterT.value = normalizeKelasCode(s.kelas);
       }
     }
 
@@ -1270,9 +1334,9 @@
         const kList = m.kelasList;
         if (s.role === "siswa") {
           if (!m.visible) return false;
-          if (kList.length && !kList.includes(s.kelas)) return false;
+          if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
         }
-        if (kFilter !== "ALL" && kList.length && !kList.includes(kFilter)) return false;
+        if (kFilter !== "ALL" && kList.length && !kList.includes(normalizeKelasCode(kFilter))) return false;
         if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
         if (q) {
           const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
@@ -1781,7 +1845,7 @@
         id: "t-" + docId(),
         mapel: document.getElementById("tugasMapel").value.trim() || "IPA",
         judul: document.getElementById("tugasJudul").value.trim(),
-        kelas: document.getElementById("tugasKelas").value,
+        kelas: normalizeKelasCode(document.getElementById("tugasKelas").value),
         createdAt: new Date().toISOString()
       };
       state.assignments.unshift(tugas);
@@ -1810,9 +1874,10 @@
       const s = state.session;
       const kFilter = document.getElementById("filterTugasKelas").value || "ALL";
       const list = state.assignments.filter((t) => {
-        if (s.role === "siswa" && t.kelas !== s.kelas) return false;
-        if (s.role === "guru" && s.kelasList?.length && !s.kelasList.includes(t.kelas)) return false;
-        if (kFilter !== "ALL" && t.kelas !== kFilter) return false;
+        const tKelas = normalizeKelasCode(t.kelas);
+        if (s.role === "siswa" && tKelas !== normalizeKelasCode(s.kelas)) return false;
+        if (s.role === "guru" && s.kelasList?.length && !s.kelasList.includes(tKelas)) return false;
+        if (kFilter !== "ALL" && tKelas !== normalizeKelasCode(kFilter)) return false;
         return true;
       });
 
@@ -2145,8 +2210,8 @@
         .filter((sub) => {
           const t = tugasMap.get(sub.tugasId);
           if (!t) return false;
-          if (state.session?.role === "guru" && state.session.kelasList?.length && !state.session.kelasList.includes(t.kelas)) return false;
-          if (kFilter !== "ALL" && t.kelas !== kFilter) return false;
+          if (state.session?.role === "guru" && state.session.kelasList?.length && !state.session.kelasList.includes(normalizeKelasCode(t.kelas))) return false;
+          if (kFilter !== "ALL" && normalizeKelasCode(t.kelas) !== normalizeKelasCode(kFilter)) return false;
           return true;
         })
         .map((sub, i) => {
@@ -2261,7 +2326,8 @@
         const count = Math.max(mapelLines.length, kelasLines.length, 1);
         for (let k = 0; k < count; k++) {
           const mapel = mapelLines[k] || mapelLines[0] || "";
-          const kelas = kelasLines[k] || kelasLines[0] || "";
+          const kelasRaw = kelasLines[k] || kelasLines[0] || "";
+          const kelas = parseKelasList(kelasRaw).join(", ");
           if (!lastName || !lastNip || !mapel) continue;
 
           parsed.push({
@@ -2293,7 +2359,7 @@
       state.students = rows.map((r) => ({
         nisn: String(r.NISN || "").trim(),
         nama: String(r["NAMA SISWA"] || r.NAMA || "").trim(),
-        kelas: String(r.KELAS || "").trim()
+        kelas: normalizeKelasCode(r.KELAS || "")
       })).filter((s) => s.nisn && s.nama);
       saveJson(STORAGE_KEYS.students, state.students);
       if (cloudReady) {
