@@ -583,7 +583,7 @@
         <h3 class="font-bold text-base text-slate-900">Pengaturan Cloud Appwrite (Khusus Admin)</h3>
         <span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">HTML Embedded</span>
       </div>
-      <p class="text-xs text-slate-500">Konfigurasi sudah tertanam otomatis di skrip HTML. Anda bisa mengubah atau mereset ke nilai bawaan.</p>
+      <p class="text-xs text-slate-500">Konfigurasi sudah tertanam otomatis di skrip HTML. Samakan di laptop dan HP agar sinkron 100%.</p>
       <input id="awEndpointInput" type="text" placeholder="https://sgp.cloud.appwrite.io/v1" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       <input id="awProjectInput" type="text" placeholder="Project ID" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -634,16 +634,16 @@
       endpoint: "https://sgp.cloud.appwrite.io/v1",
       projectId: "6b27afbf000e4baa2ec7",
       databaseId: "6b27b32900230d643c24",
-      colMeetings: "6b27b3e5001f137fbf2e",
-      colTeachers: "6b27b4b9003cd75c0dc0",
-      colStudents: "6b27b4f7002dc79fbddf",
+      colMeetings: "meetings",
+      colTeachers: "teachers",
+      colStudents: "students",
       colAssignments: "assignments",
       colSubmissions: "submissions",
       bucketId: "tugas_files"
     };
 
     const STORAGE_KEYS = {
-      cloudCfg: "sipintar13_aw_cfg_v1",
+      cloudCfg: "sipintar13_aw_cfg_v2",
       session: "sipintar13_session_v1",
       teachers: "sipintar13_teachers_v1",
       students: "sipintar13_students_v1",
@@ -974,17 +974,19 @@
       try {
         const { Query } = window.Appwrite;
         const limitQ = [Query.limit(200)];
+        let okCount = 0;
 
         const fetchCol = async (colId, fallback) => {
           try {
             const res = await appwriteDatabases.listDocuments(cfg.databaseId, colId, limitQ);
-            return (res.documents || []).map(parsePayloadDoc).filter(Boolean);
+            okCount++;
+            return { ok: true, docs: (res.documents || []).map(parsePayloadDoc).filter(Boolean) };
           } catch {
-            return fallback;
+            return { ok: false, docs: fallback };
           }
         };
 
-        const [tDocs, sDocs, mDocs, aDocs, subDocs] = await Promise.all([
+        const [tRes, sRes, mRes, aRes, subRes] = await Promise.all([
           fetchCol(cfg.colTeachers, state.teachers),
           fetchCol(cfg.colStudents, state.students),
           fetchCol(cfg.colMeetings, state.meetings),
@@ -992,8 +994,8 @@
           fetchCol(cfg.colSubmissions, state.submissions)
         ]);
 
-        if (tDocs.length) {
-          state.teachers = tDocs.map(normalizeTeacher);
+        if (tRes.ok && tRes.docs.length) {
+          state.teachers = tRes.docs.map(normalizeTeacher);
           saveJson(STORAGE_KEYS.teachers, state.teachers);
           if (state.session?.role === "guru") {
             const matchedGuru = state.teachers.find((t) => String(t.nip) === String(state.session.id));
@@ -1004,8 +1006,8 @@
             }
           }
         }
-        if (sDocs.length) {
-          state.students = sDocs.map((st) => ({
+        if (sRes.ok && sRes.docs.length) {
+          state.students = sRes.docs.map((st) => ({
             ...st,
             nisn: String(st.nisn || "").trim(),
             nama: String(st.nama || st["NAMA SISWA"] || "").trim(),
@@ -1021,12 +1023,23 @@
             }
           }
         }
-        if (mDocs.length) { state.meetings = mDocs.map(normalizeMeeting); saveJson(STORAGE_KEYS.meetings, state.meetings); }
-        if (aDocs.length) { state.assignments = aDocs; saveJson(STORAGE_KEYS.assignments, state.assignments); }
-        if (subDocs.length) { state.submissions = subDocs; saveJson(STORAGE_KEYS.submissions, state.submissions); }
+        if (mRes.ok && mRes.docs.length) {
+          state.meetings = mRes.docs.map(normalizeMeeting);
+          saveJson(STORAGE_KEYS.meetings, state.meetings);
+        }
+        if (aRes.ok && aRes.docs.length) {
+          state.assignments = aRes.docs;
+          saveJson(STORAGE_KEYS.assignments, state.assignments);
+        }
+        if (subRes.ok && subRes.docs.length) {
+          state.submissions = subRes.docs;
+          saveJson(STORAGE_KEYS.submissions, state.submissions);
+        }
 
         renderAll();
-        if (showMsg) showToast("Sinkronisasi Appwrite berhasil.", "success");
+        if (showMsg) {
+          showToast(okCount > 0 ? `Sinkronisasi Appwrite berhasil (${okCount}/5 koleksi).` : "Koleksi Appwrite belum terbaca.", okCount > 0 ? "success" : "error");
+        }
       } catch (err) {
         console.error(err);
         renderAll();
