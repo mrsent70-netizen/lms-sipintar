@@ -118,10 +118,6 @@
             class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
             Tugas &amp; Pengumpulan
           </button>
-          <button id="navAdminMaster" data-tab="master" onclick="switchTab('master')"
-            class="nav-btn hidden px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
-            Data Guru &amp; Siswa (Excel)
-          </button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button id="btnExportNilai" type="button" onclick="exportNilaiExcel()"
@@ -233,72 +229,6 @@
           </form>
 
           <div id="tugasList" class="space-y-3"></div>
-        </div>
-      </section>
-
-      <!-- TAB 3: ADMIN ONLY -->
-      <section id="tab-master" class="tab-panel hidden space-y-4">
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-5">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 class="text-lg font-bold text-slate-900">Data Guru &amp; Impor Excel Guru / Siswa (Khusus Admin)</h2>
-              <p class="text-xs text-slate-500">Format 5 kolom resmi: NO, NAMA GURU, NIP / NUPTK, MATA PELAJARAN, MENGAJAR KELAS (mendukung merged cell &amp; 2 mapel).</p>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="downloadGuruTemplate()" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">
-                Unduh Template Guru (.xlsx)
-              </button>
-              <button type="button" onclick="downloadSiswaTemplate()" class="px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold">
-                Unduh Template Siswa (.xlsx)
-              </button>
-              <label class="px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold cursor-pointer">
-                Impor Excel Guru (.xlsx/.csv)
-                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importGuruExcel(event)" />
-              </label>
-              <label class="px-3 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold cursor-pointer">
-                Impor Excel Siswa (.xlsx/.csv)
-                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importSiswaExcel(event)" />
-              </label>
-              <button type="button" onclick="pushAllMasterToCloud()" class="px-3 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold">
-                ☁ Kirim Master ke Appwrite
-              </button>
-              <button type="button" onclick="resetGuruDefault()" class="px-3 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold">
-                Reset Guru Bawaan
-              </button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div class="lg:col-span-2 overflow-x-auto">
-              <h3 id="adminGuruCount" class="text-sm font-bold text-slate-800 mb-2">Daftar Guru Resmi</h3>
-              <table class="w-full text-xs border-collapse">
-                <thead>
-                  <tr class="bg-slate-900 text-white text-left">
-                    <th class="p-2">NO</th>
-                    <th class="p-2">NAMA GURU</th>
-                    <th class="p-2">NIP / NUPTK</th>
-                    <th class="p-2">MATA PELAJARAN</th>
-                    <th class="p-2">MENGAJAR KELAS</th>
-                  </tr>
-                </thead>
-                <tbody id="adminGuruBody" class="divide-y divide-slate-200"></tbody>
-              </table>
-            </div>
-
-            <div class="overflow-x-auto">
-              <h3 id="adminSiswaCount" class="text-sm font-bold text-slate-800 mb-2">Daftar Siswa Terdaftar</h3>
-              <table class="w-full text-xs border-collapse">
-                <thead>
-                  <tr class="bg-slate-900 text-white text-left">
-                    <th class="p-2">NISN</th>
-                    <th class="p-2">Nama Siswa</th>
-                    <th class="p-2">Kelas</th>
-                  </tr>
-                </thead>
-                <tbody id="adminSiswaBody" class="divide-y divide-slate-200"></tbody>
-              </table>
-            </div>
-          </div>
         </div>
       </section>
     </main>
@@ -713,6 +643,25 @@
       localStorage.setItem(key, JSON.stringify(value));
     }
 
+    function getGuruName(t = {}) {
+      return String(t.name || t.nama || t.namaGuru || t["NAMA GURU"] || "").trim();
+    }
+
+    function normalizeTeacher(t = {}, idx = 0) {
+      const nip = String(t.nip || t.NIP || t["NIP / NUPTK"] || "").trim();
+      const mapel = String(t.mapel || t.MAPEL || t["MATA PELAJARAN"] || "").trim();
+      const kelasRaw = t.kelas ?? t.KELAS ?? t["MENGAJAR KELAS"] ?? "";
+      const kelas = Array.isArray(kelasRaw) ? kelasRaw.join(", ") : String(kelasRaw || "").trim();
+      return {
+        ...t,
+        no: t.no || idx + 1,
+        name: getGuruName(t),
+        nip,
+        mapel,
+        kelas
+      };
+    }
+
     function loadCloudConfig() {
       const saved = loadJson(STORAGE_KEYS.cloudCfg, {});
       return {
@@ -732,7 +681,7 @@
       session: null,
       selectedGuru: null,
       cloudCfg: loadCloudConfig(),
-      teachers: loadJson(STORAGE_KEYS.teachers, DEFAULT_TEACHERS),
+      teachers: loadJson(STORAGE_KEYS.teachers, DEFAULT_TEACHERS).map(normalizeTeacher),
       students: loadJson(STORAGE_KEYS.students, DEFAULT_STUDENTS),
       meetings: loadJson(STORAGE_KEYS.meetings, DEFAULT_MEETINGS),
       assignments: loadJson(STORAGE_KEYS.assignments, DEFAULT_ASSIGNMENTS),
@@ -936,7 +885,18 @@
           fetchCol(cfg.colSubmissions, state.submissions)
         ]);
 
-        if (tDocs.length) { state.teachers = tDocs; saveJson(STORAGE_KEYS.teachers, state.teachers); }
+        if (tDocs.length) {
+          state.teachers = tDocs.map(normalizeTeacher);
+          saveJson(STORAGE_KEYS.teachers, state.teachers);
+          if (state.session?.role === "guru") {
+            const matchedGuru = state.teachers.find((t) => String(t.nip) === String(state.session.id));
+            if (matchedGuru && getGuruName(matchedGuru)) {
+              state.session.name = getGuruName(matchedGuru);
+              saveJson(STORAGE_KEYS.session, state.session);
+              document.getElementById("userNameDisplay").textContent = state.session.name;
+            }
+          }
+        }
         if (sDocs.length) { state.students = sDocs; saveJson(STORAGE_KEYS.students, state.students); }
         if (mDocs.length) { state.meetings = mDocs.map(normalizeMeeting); saveJson(STORAGE_KEYS.meetings, state.meetings); }
         if (aDocs.length) { state.assignments = aDocs; saveJson(STORAGE_KEYS.assignments, state.assignments); }
@@ -954,7 +914,8 @@
     async function pushAllMasterToCloud() {
       if (!cloudReady) return showToast("Appwrite belum terhubung.", "error");
       const cfg = state.cloudCfg;
-      for (const t of state.teachers) {
+      for (const rawT of state.teachers) {
+        const t = normalizeTeacher(rawT);
         const docKey = `${t.nip || ""}_${t.mapel || ""}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36) || docId();
         await upsertCloudDoc(cfg.colTeachers, docKey, t);
       }
@@ -999,7 +960,7 @@
         state.session = {
           role: "guru",
           id: found.nip,
-          name: found.name,
+          name: getGuruName(found) || found.nip,
           mapel: mapelList.join(", "),
           kelasList: [...kelasSet]
         };
@@ -1044,7 +1005,6 @@
 
       const isStaff = s.role !== "siswa";
       document.getElementById("btnCloudConfig").classList.toggle("hidden", s.role !== "admin");
-      document.getElementById("navAdminMaster").classList.toggle("hidden", s.role !== "admin");
       document.getElementById("btnTambahPertemuan").classList.toggle("hidden", !isStaff);
       document.getElementById("tugasForm").classList.toggle("hidden", !isStaff);
       document.getElementById("btnBulkCleanTugas").classList.toggle("hidden", !isStaff);
@@ -1057,7 +1017,7 @@
       } else if (s.role === "guru") {
         banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola pertemuan, unggah video bebas iklan ke Appwrite Storage, terbitkan tugas, revisi nilai (0–100), dan ekspor rekap Excel.</span>`;
       } else {
-        banner.innerHTML = `<span><strong>Mode Admin:</strong> Kelola pengaturan Appwrite, impor Excel guru/siswa, ekspor rekap nilai, dan pantau seluruh kelas.</span>`;
+        banner.innerHTML = `<span><strong>Mode Admin:</strong> Kelola pengaturan Appwrite, ekspor rekap nilai, dan pantau seluruh kelas.</span>`;
       }
 
       populateClassSelects();
@@ -1087,6 +1047,7 @@
         : "";
 
       chipsEl.innerHTML = teachersForClass.map((t) => {
+        const guruName = getGuruName(t) || `Guru (${t.nip || "NIP"})`;
         const key = `${t.nip}::${t.mapel || ""}`;
         const isActive = activeKey === key;
         return `
@@ -1094,7 +1055,7 @@
             class="px-3.5 py-2 rounded-xl border text-left transition ${isActive
               ? "bg-blue-900 text-white border-blue-900 shadow-sm"
               : "bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-300 hover:border-blue-400"}">
-            <div class="text-xs font-bold">${escapeHtml(t.name)}</div>
+            <div class="text-xs font-bold">${escapeHtml(guruName)}</div>
             <div class="text-[11px] ${isActive ? "text-sky-200" : "text-slate-500"}">${escapeHtml(t.mapel || "Mapel")}</div>
           </button>
         `;
@@ -1127,7 +1088,7 @@
       renderSiswaGuruChips();
       renderPertemuan();
       document.getElementById("tab-pertemuan")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      showToast(`Pertemuan KBM: ${guru.name} (${guru.mapel || "Mapel"})`, "success");
+      showToast(`Pertemuan KBM: ${getGuruName(guru) || guru.nip} (${guru.mapel || "Mapel"})`, "success");
     }
 
     function clearGuruSelection() {
@@ -1169,7 +1130,7 @@
     }
 
     function switchTab(tabName) {
-      if (tabName === "master" && state.session?.role !== "admin") return;
+      if (tabName === "master") return;
       document.querySelectorAll(".tab-panel").forEach((el) => el.classList.add("hidden"));
       document.getElementById(`tab-${tabName}`).classList.remove("hidden");
       document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -1184,7 +1145,6 @@
       renderSiswaGuruChips();
       renderPertemuan();
       renderTugas();
-      if (state.session?.role === "admin") renderAdminMaster();
     }
 
     // DETEKSI TIPE VIDEO & SUMBER
@@ -1250,7 +1210,7 @@
         return String(a.tanggal || "").localeCompare(String(b.tanggal || ""));
       });
 
-      const guruLabel = state.selectedGuru ? ` • Guru: ${state.selectedGuru.name}` : "";
+      const guruLabel = state.selectedGuru ? ` • Guru: ${getGuruName(state.selectedGuru) || state.selectedGuru.nip}` : "";
       document.getElementById("pertemuanSubtitle").textContent = `Menampilkan ${list.length} pertemuan${guruLabel}`;
 
       const box = document.getElementById("pertemuanList");
@@ -2125,141 +2085,6 @@
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Rekap Nilai");
       XLSX.writeFile(wb, `Rekap_Nilai_SIPINTAR13_${kFilter}.xlsx`);
-    }
-
-    // ADMIN MASTER
-    function renderAdminMaster() {
-      document.getElementById("adminGuruCount").textContent = `Daftar Guru Resmi (${state.teachers.length})`;
-      document.getElementById("adminGuruBody").innerHTML = state.teachers.map((t, i) => `
-        <tr>
-          <td class="p-2">${escapeHtml(String(t.no || i + 1))}</td>
-          <td class="p-2 font-medium">${escapeHtml(t.name)}</td>
-          <td class="p-2">${escapeHtml(t.nip)}</td>
-          <td class="p-2">${escapeHtml(t.mapel)}</td>
-          <td class="p-2">${escapeHtml(t.kelas)}</td>
-        </tr>
-      `).join("");
-
-      document.getElementById("adminSiswaCount").textContent = `Daftar Siswa Terdaftar (${state.students.length})`;
-      document.getElementById("adminSiswaBody").innerHTML = state.students.map((s) => `
-        <tr>
-          <td class="p-2">${escapeHtml(s.nisn)}</td>
-          <td class="p-2">${escapeHtml(s.nama)}</td>
-          <td class="p-2">${escapeHtml(s.kelas)}</td>
-        </tr>
-      `).join("");
-    }
-
-    function downloadGuruTemplate() {
-      const ws = XLSX.utils.aoa_to_sheet([
-        ["NO", "NAMA GURU", "NIP / NUPTK", "MATA PELAJARAN", "MENGAJAR KELAS"],
-        [1, "Sentot Hardiono, S.Pd", "197012152000121001", "IPA", "9.1, 9.2, 9.3"]
-      ]);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Guru");
-      XLSX.writeFile(wb, "Template_Guru_SMPN13.xlsx");
-    }
-
-    function downloadSiswaTemplate() {
-      const ws = XLSX.utils.aoa_to_sheet([
-        ["NISN", "NAMA SISWA", "KELAS"],
-        ["0114829101", "Contoh Siswa", "9.1"]
-      ]);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Siswa");
-      XLSX.writeFile(wb, "Template_Siswa_SMPN13.xlsx");
-    }
-
-    async function readExcelRows(file) {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: "array" });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      return XLSX.utils.sheet_to_json(sheet, { defval: "" });
-    }
-
-    async function importGuruExcel(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const rows = await readExcelRows(file);
-
-      let lastNo = "";
-      let lastName = "";
-      let lastNip = "";
-      const parsed = [];
-
-      rows.forEach((r, i) => {
-        const rawNo = String(r.NO ?? "").trim();
-        const rawName = String(r["NAMA GURU"] ?? r.NAMA ?? "").trim();
-        const rawNip = String(r["NIP / NUPTK"] ?? r.NIP ?? "").trim();
-
-        if (rawName || rawNip) {
-          lastNo = rawNo || String(i + 1);
-          lastName = rawName;
-          lastNip = rawNip;
-        } else if (!String(r["MATA PELAJARAN"] ?? r.MAPEL ?? "").trim()) {
-          lastNo = "";
-          lastName = "";
-          lastNip = "";
-          return;
-        }
-
-        const mapelLines = String(r["MATA PELAJARAN"] ?? r.MAPEL ?? "")
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter(Boolean);
-
-        const kelasLines = String(r["MENGAJAR KELAS"] ?? r.KELAS ?? "")
-          .split(/\r?\n/)
-          .map((s) => s.trim())
-          .filter(Boolean);
-
-        const count = Math.max(mapelLines.length, kelasLines.length, 1);
-        for (let k = 0; k < count; k++) {
-          const mapel = mapelLines[k] || mapelLines[0] || "";
-          const kelas = kelasLines[k] || kelasLines[0] || "";
-          if (!lastName || !lastNip || !mapel) continue;
-
-          parsed.push({
-            no: lastNo || i + 1,
-            name: lastName,
-            nip: lastNip,
-            mapel,
-            kelas
-          });
-        }
-      });
-
-      state.teachers = parsed;
-      saveJson(STORAGE_KEYS.teachers, state.teachers);
-      if (cloudReady) {
-        for (const t of state.teachers) {
-          const docKey = `${t.nip}_${t.mapel}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36);
-          await upsertCloudDoc(state.cloudCfg.colTeachers, docKey, t);
-        }
-      }
-      renderAll();
-      showToast(`Impor ${state.teachers.length} entri guru/mapel berhasil.`, "success");
-    }
-
-    async function importSiswaExcel(e) {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const rows = await readExcelRows(file);
-      state.students = rows.map((r) => ({
-        nisn: String(r.NISN || "").trim(),
-        nama: String(r["NAMA SISWA"] || r.NAMA || "").trim(),
-        kelas: String(r.KELAS || "").trim()
-      })).filter((s) => s.nisn && s.nama);
-      saveJson(STORAGE_KEYS.students, state.students);
-      renderAll();
-      showToast(`Impor ${state.students.length} data siswa berhasil.`, "success");
-    }
-
-    function resetGuruDefault() {
-      state.teachers = cloneDefault(DEFAULT_TEACHERS);
-      saveJson(STORAGE_KEYS.teachers, state.teachers);
-      renderAll();
-      showToast("Data guru direset ke bawaan.", "success");
     }
 
     // BOOT
