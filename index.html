@@ -1981,6 +1981,46 @@
     function renderTugas() {
       const s = state.session;
 const tugasMapelInput = document.getElementById("tugasMapel");
+const tugasChipBoxId = "tugasMapelChips";
+  let tugasChipBox = document.getElementById(tugasChipBoxId);
+  if (tugasMapelInput) {
+    if (!tugasChipBox) {
+      tugasChipBox = document.createElement("div");
+      tugasChipBox.id = tugasChipBoxId;
+      tugasChipBox.className = "md:col-span-12 flex flex-wrap items-center gap-1.5 -mt-1";
+      tugasMapelInput.parentElement?.insertBefore(tugasChipBox, tugasMapelInput.nextSibling);
+    }
+    const guruMapels = s?.role === "guru"
+      ? String(s.mapel || "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : [];
+    if (s?.role === "guru" && guruMapels.length > 1) {
+      const currentVal = tugasMapelInput.value.trim().toLowerCase();
+      tugasChipBox.innerHTML =
+        `<span class="text-[11px] text-slate-500 mr-1">Mapel Anda:</span>` +
+        guruMapels
+          .map((mp) => {
+            const active = currentVal === mp.toLowerCase();
+            return `<button type="button" data-tugas-mapel="${escapeHtml(mp)}"
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
+                active
+                  ? "bg-blue-900 text-white border-blue-900"
+                  : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-blue-50"
+              }">${escapeHtml(mp)}</button>`;
+          })
+          .join("");
+      tugasChipBox.querySelectorAll("button[data-tugas-mapel]").forEach((btn) => {
+        btn.onclick = () => {
+          tugasMapelInput.value = btn.getAttribute("data-tugas-mapel") || "";
+          renderTugas();
+        };
+      });
+    } else {
+      tugasChipBox.innerHTML = "";
+    }
+  }
   const tugasMapelList = document.getElementById("tugasMapelList");
   if (tugasMapelInput && s?.role === "guru") {
     const guruMapels = String(s.mapel || "")
