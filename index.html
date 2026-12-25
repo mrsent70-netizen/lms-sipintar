@@ -1980,6 +1980,22 @@
 
     function renderTugas() {
       const s = state.session;
+const tugasMapelInput = document.getElementById("tugasMapel");
+  const tugasMapelList = document.getElementById("tugasMapelList");
+  if (tugasMapelInput && s?.role === "guru") {
+    const guruMapels = String(s.mapel || "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+    if (tugasMapelList) {
+      tugasMapelList.innerHTML = guruMapels
+        .map((mp) => `<option value="${escapeHtml(mp)}"></option>`)
+        .join("");
+    }
+    if (guruMapels.length && (!tugasMapelInput.value || tugasMapelInput.value.trim().toUpperCase() === "IPA")) {
+      tugasMapelInput.value = guruMapels[0];
+    }
+  }
       const kFilter = document.getElementById("filterTugasKelas").value || "ALL";
       const list = state.assignments.filter((t) => {
         const tKelas = normalizeKelasCode(t.kelas);
