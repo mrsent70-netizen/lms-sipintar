@@ -769,6 +769,22 @@
       };
     }
 
+    function teacherDocKey(t = {}) {
+      const nip = String(t.nip || "").replace(/[^a-zA-Z0-9_-]/g, "");
+      const mapel = String(t.mapel || "").trim().toLowerCase();
+      const kelas = String(t.kelas || "").trim().toLowerCase();
+      const raw = `${nip}|${mapel}|${kelas}`;
+
+      let h = 0x811c9dc5;
+      for (let i = 0; i < raw.length; i++) {
+        h ^= raw.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      const hashStr = (h >>> 0).toString(36);
+      const prefix = (nip || "guru").slice(0, 20);
+      return `${prefix}_${hashStr}`.slice(0, 36);
+    }
+
     function migrateTableId(val, legacyName, fallbackId) {
       const clean = (val || "").trim();
       if (!clean || clean === legacyName) return fallbackId;
@@ -979,7 +995,7 @@
       const cfg = state.cloudCfg;
       try {
         const { Query } = window.Appwrite;
-        const limitQ = [Query.limit(200)];
+        const limitQ = [Query.limit(500)];
         let okCount = 0;
 
         const fetchCol = async (colId, fallback) => {
@@ -1058,8 +1074,7 @@
       const cfg = state.cloudCfg;
       for (const rawT of state.teachers) {
         const t = normalizeTeacher(rawT);
-        const docKey = `${t.nip || ""}_${t.mapel || ""}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36) || docId();
-        await upsertCloudDoc(cfg.colTeachers, docKey, t);
+        await upsertCloudDoc(cfg.colTeachers, teacherDocKey(t), t);
       }
       for (const s of state.students) {
         await upsertCloudDoc(cfg.colStudents, s.nisn || docId(), {
@@ -1312,7 +1327,6 @@
       if (state.session?.role === "admin") renderAdminMaster();
     }
 
-    // DETEKSI TIPE VIDEO & SUMBER
     function extractYouTubeId(url = "") {
       const m = String(url).match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
       return m ? m[1] : null;
@@ -1333,7 +1347,6 @@
       );
     }
 
-    // PERTEMUAN
     function renderPertemuan() {
       const s = state.session;
       const q = (document.getElementById("searchPertemuan")?.value || "").trim().toLowerCase();
@@ -2363,8 +2376,7 @@
       saveJson(STORAGE_KEYS.teachers, state.teachers);
       if (cloudReady) {
         for (const t of state.teachers) {
-          const docKey = `${t.nip}_${t.mapel}`.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 36);
-          await upsertCloudDoc(state.cloudCfg.colTeachers, docKey, t);
+          await upsertCloudDoc(state.cloudCfg.colTeachers, teacherDocKey(t), t);
         }
       }
       renderAll();
