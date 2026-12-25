@@ -393,7 +393,7 @@
     </div>
   </div>
 
-  <!-- MODAL PEMUTAR VIDEO NATIVE (APPWRITE / MP4 / GOOGLE DRIVE - BEBAS IKLAN) -->
+  <!-- MODAL PEMUTAR VIDEO NATIVE -->
   <div id="videoModal" class="hidden fixed inset-0 bg-black/85 flex items-center justify-center p-2 sm:p-4 z-50" onclick="if(event.target===this) closeVideoModal()">
     <div class="bg-slate-950 text-white rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl border border-slate-800">
       <div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-slate-900">
@@ -596,8 +596,8 @@
         <input id="awColStudentsInput" type="text" placeholder="Col Siswa" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <input id="awColAssignmentsInput" type="text" placeholder="Col Assignments (default: assignments)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-        <input id="awColSubmissionsInput" type="text" placeholder="Col Submissions (default: submissions)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        <input id="awColAssignmentsInput" type="text" placeholder="Col Assignments" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        <input id="awColSubmissionsInput" type="text" placeholder="Col Submissions" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
         <button type="button" onclick="resetCloudDefault()" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold">Reset Default</button>
@@ -635,10 +635,10 @@
       projectId: "6b27afbf000e4baa2ec7",
       databaseId: "6b27b32900230d643c24",
       colMeetings: "meetings",
-      colTeachers: "teachers",
+      colTeachers: "6b27b4b9003cd75c0dc0",
       colStudents: "students",
-      colAssignments: "assignments",
-      colSubmissions: "submissions",
+      colAssignments: "6b2da99e002afe606442",
+      colSubmissions: "6b2dac47002de1922ea4",
       bucketId: "tugas_files"
     };
 
@@ -769,6 +769,12 @@
       };
     }
 
+    function migrateTableId(val, legacyName, fallbackId) {
+      const clean = (val || "").trim();
+      if (!clean || clean === legacyName) return fallbackId;
+      return clean;
+    }
+
     function loadCloudConfig() {
       const saved = loadJson(STORAGE_KEYS.cloudCfg, {});
       return {
@@ -776,10 +782,10 @@
         projectId: (saved.projectId || "").trim() || DEFAULT_CLOUD_CONFIG.projectId,
         databaseId: (saved.databaseId || "").trim() || DEFAULT_CLOUD_CONFIG.databaseId,
         colMeetings: (saved.colMeetings || "").trim() || DEFAULT_CLOUD_CONFIG.colMeetings,
-        colTeachers: (saved.colTeachers || "").trim() || DEFAULT_CLOUD_CONFIG.colTeachers,
+        colTeachers: migrateTableId(saved.colTeachers, "teachers", DEFAULT_CLOUD_CONFIG.colTeachers),
         colStudents: (saved.colStudents || "").trim() || DEFAULT_CLOUD_CONFIG.colStudents,
-        colAssignments: (saved.colAssignments || "").trim() || DEFAULT_CLOUD_CONFIG.colAssignments,
-        colSubmissions: (saved.colSubmissions || "").trim() || DEFAULT_CLOUD_CONFIG.colSubmissions,
+        colAssignments: migrateTableId(saved.colAssignments, "assignments", DEFAULT_CLOUD_CONFIG.colAssignments),
+        colSubmissions: migrateTableId(saved.colSubmissions, "submissions", DEFAULT_CLOUD_CONFIG.colSubmissions),
         bucketId: (saved.bucketId || "").trim() || DEFAULT_CLOUD_CONFIG.bucketId
       };
     }
@@ -875,10 +881,10 @@
       document.getElementById("awDbInput").value = cfg.databaseId || "";
       document.getElementById("awBucketInput").value = cfg.bucketId || "tugas_files";
       document.getElementById("awColMeetingsInput").value = cfg.colMeetings || "meetings";
-      document.getElementById("awColTeachersInput").value = cfg.colTeachers || "teachers";
+      document.getElementById("awColTeachersInput").value = cfg.colTeachers || DEFAULT_CLOUD_CONFIG.colTeachers;
       document.getElementById("awColStudentsInput").value = cfg.colStudents || "students";
-      document.getElementById("awColAssignmentsInput").value = cfg.colAssignments || "assignments";
-      document.getElementById("awColSubmissionsInput").value = cfg.colSubmissions || "submissions";
+      document.getElementById("awColAssignmentsInput").value = cfg.colAssignments || DEFAULT_CLOUD_CONFIG.colAssignments;
+      document.getElementById("awColSubmissionsInput").value = cfg.colSubmissions || DEFAULT_CLOUD_CONFIG.colSubmissions;
     }
 
     function openCloudModal() {
