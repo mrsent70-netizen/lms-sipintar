@@ -1719,37 +1719,91 @@
     }
 
     function openPertemuanModal(id = null) {
-      const checklist = document.getElementById("pKelasChecklist");
-      const allowed = state.session?.role === "guru" && state.session.kelasList?.length
-        ? state.session.kelasList
-        : ALL_CLASSES;
+  const checklist = document.getElementById("pKelasChecklist");
+  const allowed = state.session?.role === "guru" && state.session.kelasList?.length
+    ? state.session.kelasList
+    : ALL_CLASSES;
 
-      const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
-      const checkedSet = new Set(existing?.kelasList || []);
+  const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
+  const checkedSet = new Set(existing?.kelasList || []);
 
-      checklist.innerHTML = allowed.map((c) => `
-        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
-          <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${checkedSet.has(c) ? "checked" : ""} />
-          ${escapeHtml(c)}
-        </label>
-      `).join("");
+  checklist.innerHTML = allowed.map((c) => `
+    <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
+      <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${checkedSet.has(c) ? "checked" : ""} />
+      ${escapeHtml(c)}
+    </label>
+  `).join("");
 
-      document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
-      document.getElementById("pId").value = existing?.id || "";
-      document.getElementById("pMapel").value = existing?.mapel || state.session?.mapel?.split(",")[0]?.trim() || "IPA";
-      document.getElementById("pJudul").value = existing?.judul || "";
-      document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
-      document.getElementById("pHari").value = existing?.hari || "Senin";
-      document.getElementById("pVisible").checked = existing ? existing.visible !== false : true;
-      document.getElementById("pKomentar").value = existing?.komentar || "";
+  const guruMapels = String(state.session?.mapel || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
 
-      const resBox = document.getElementById("pResourcesList");
-      resBox.innerHTML = "";
-      const resList = existing?.resources?.length ? existing.resources : [{ title: "", url: "", kind: "" }];
-      resList.forEach((r) => addResourceRow(r.title, r.url, r.kind || ""));
+  document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
+  document.getElementById("pId").value = existing?.id || "";
+  document.getElementById("pMapel").value = existing?.mapel || guruMapels[0] || "IPA";
+  document.getElementById("pJudul").value = existing?.judul || "";
+  document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
+  document.getElementById("pHari").value = existing?.hari || "Senin";
+  document.getElementById("pVisible").checked = existing ? existing.visible !== false : true;
+  document.getElementById("pKomentar").value = existing?.komentar || "";
 
-      document.getElementById("pertemuanModal").classList.remove("hidden");
+  const pMapelEl = document.getElementById("pMapel");
+  if (pMapelEl) {
+    let dl = document.getElementById("guruMapelDatalist");
+    if (!dl) {
+      dl = document.createElement("datalist");
+      dl.id = "guruMapelDatalist";
+      pMapelEl.parentNode.appendChild(dl);
     }
+    dl.innerHTML = guruMapels.map((mp) => `<option value="${escapeHtml(mp)}"></option>`).join("");
+    pMapelEl.setAttribute("list", "guruMapelDatalist");
+
+    let chipBox = document.getElementById("guruMapelChips");
+    if (!chipBox) {
+      chipBox = document.createElement("div");
+      chipBox.id = "guruMapelChips";
+      chipBox.className = "flex flex-wrap gap-1.5 mt-1.5";
+      pMapelEl.parentNode.appendChild(chipBox);
+    }
+
+    const renderChips = () => {
+      if (state.session?.role !== "guru" || guruMapels.length <= 1) {
+        chipBox.innerHTML = "";
+        return;
+      }
+      const currentVal = pMapelEl.value.trim().toLowerCase();
+      chipBox.innerHTML = guruMapels.map((mp) => {
+        const active = currentVal === mp.toLowerCase();
+        return `<button type="button" data-mapel="${escapeHtml(mp)}"
+          class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
+            active
+              ? "bg-blue-900 text-white border-blue-900"
+              : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-blue-50"
+          }">${escapeHtml(mp)}</button>`;
+      }).join("");
+
+      chipBox.querySelectorAll("button[data-mapel]").forEach((btn) => {
+        btn.onclick = () => {
+          pMapelEl.value = btn.getAttribute("data-mapel") || "";
+          renderChips();
+          pMapelEl.dispatchEvent(new Event("change"));
+        };
+      });
+    };
+
+    renderChips();
+    pMapelEl.oninput = renderChips;
+  }
+
+  const resBox = document.getElementById("pResourcesList");
+  if (resBox) resBox.innerHTML = "";
+  if (typeof renderPertemuanResourcesEditor === "function") {
+    renderPertemuanResourcesEditor(existing?.resources || []);
+  }
+
+  document.getElementById("pertemuanModal").classList.remove("hidden");
+}
 
     function closePertemuanModal() {
       document.getElementById("pertemuanModal").classList.add("hidden");
