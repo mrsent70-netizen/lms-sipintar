@@ -1355,7 +1355,16 @@
       const sort = document.getElementById("sortPertemuan").value;
 
       const normalizedMeetings = (state.meetings || []).map(normalizeMeeting);
-      const mapelSet = new Set(normalizedMeetings.map((m) => m.mapel).filter(Boolean));
+      const guruMapels = s?.role === "guru"
+    ? String(s.mapel || "")
+        .split(",")
+        .map((x) => x.trim())
+        .filter(Boolean)
+    : [];
+  const mapelSet = new Set([
+    ...normalizedMeetings.map((m) => m.mapel).filter(Boolean),
+    ...guruMapels,
+  ]);
       const mSel = document.getElementById("filterPertemuanMapel");
       const prevM = mSel.value;
       mSel.innerHTML = `<option value="ALL">Semua Mapel</option>` +
