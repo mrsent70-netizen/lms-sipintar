@@ -1363,19 +1363,32 @@
       if ([...mapelSet].includes(prevM)) mSel.value = prevM;
 
       let list = normalizedMeetings.filter((m) => {
-        const kList = m.kelasList;
-        if (s.role === "siswa") {
-          if (!m.visible) return false;
-          if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
+      const kList = m.kelasList;
+      if (s.role === "siswa") {
+        if (!m.visible) return false;
+        if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
+      }
+      if (s.role === "guru") {
+        const guruMapelList = String(s.mapel || "")
+          .split(",")
+          .map((x) => x.trim().toLowerCase())
+          .filter(Boolean);
+        const mMapel = String(m.mapel || "").trim().toLowerCase();
+        const sameGuru =
+          (s.nip && m.nip && String(s.nip).trim() === String(m.nip).trim()) ||
+          (s.nama && m.guru && String(s.nama).trim().toLowerCase() === String(m.guru).trim().toLowerCase());
+        if (!sameGuru && guruMapelList.length && !guruMapelList.includes(mMapel)) {
+          return false;
         }
-        if (kFilter !== "ALL" && kList.length && !kList.includes(normalizeKelasCode(kFilter))) return false;
-        if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
-        if (q) {
-          const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
+      }
+      if (kFilter !== "ALL" && kList.length && !kList.includes(normalizeKelasCode(kFilter))) return false;
+      if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
+      if (q) {
+        const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
       const extractNum = (txt = "") => {
         const match = String(txt).match(/(\d+)/);
