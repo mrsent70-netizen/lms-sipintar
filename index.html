@@ -1019,11 +1019,19 @@
           state.teachers = tRes.docs.map(normalizeTeacher);
           saveJson(STORAGE_KEYS.teachers, state.teachers);
           if (state.session?.role === "guru") {
-            const matchedGuru = state.teachers.find((t) => String(t.nip) === String(state.session.id));
-            if (matchedGuru && getGuruName(matchedGuru)) {
-              state.session.name = getGuruName(matchedGuru);
+            const matchedGurus = state.teachers.filter((t) => String(t.nip).trim() === String(state.session.id).trim());
+            if (matchedGurus.length) {
+              const gName = getGuruName(matchedGurus[0]);
+              const gMapels = [...new Set(matchedGurus.map((t) => t.mapel).filter(Boolean))];
+              const gKelas = new Set();
+              matchedGurus.forEach((t) => parseKelasList(t.kelas).forEach((c) => gKelas.add(c)));
+              if (gName) state.session.name = gName;
+              if (gMapels.length) state.session.mapel = gMapels.join(", ");
+              if (gKelas.size) state.session.kelasList = [...gKelas];
               saveJson(STORAGE_KEYS.session, state.session);
               document.getElementById("userNameDisplay").textContent = state.session.name;
+              document.getElementById("userMetaDisplay").textContent = `GURU • ${state.session.mapel || ""}`;
+              populateClassSelects();
             }
           }
         }
@@ -1355,20 +1363,36 @@
 
       const normalizedMeetings = (state.meetings || []).map(normalizeMeeting);
       const guruMapels = s?.role === "guru"
-    ? String(s.mapel || "")
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean)
-    : [];
-  const mapelSet = new Set([
-    ...normalizedMeetings.map((m) => m.mapel).filter(Boolean),
-    ...guruMapels,
-  ]);
+        ? String(s.mapel || "")
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean)
+        : [];
+      const guruMapelLower = guruMapels.map((x) => x.toLowerCase());
+      const sessNip = String(s?.nip || s?.id || "").trim();
+      const sessName = String(s?.nama || s?.name || "").trim().toLowerCase();
+
+      const mapelSet = new Set(
+        s?.role === "guru"
+          ? guruMapels
+          : [
+              ...normalizedMeetings
+                .filter((m) => {
+                  if (s?.role !== "siswa") return true;
+                  if (!m.visible) return false;
+                  return !m.kelasList.length || m.kelasList.includes(normalizeKelasCode(s.kelas));
+                })
+                .map((m) => m.mapel)
+                .filter(Boolean),
+              ...guruMapels
+            ]
+      );
       const mSel = document.getElementById("filterPertemuanMapel");
       const prevM = mSel.value;
       mSel.innerHTML = `<option value="ALL">Semua Mapel</option>` +
         [...mapelSet].map((mp) => `<option value="${escapeHtml(mp)}">${escapeHtml(mp)}</option>`).join("");
       if ([...mapelSet].includes(prevM)) mSel.value = prevM;
+      else mSel.value = "ALL";
 
       let list = normalizedMeetings.filter((m) => {
       const kList = m.kelasList;
@@ -1377,15 +1401,19 @@
         if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
       }
       if (s.role === "guru") {
-        const guruMapelList = String(s.mapel || "")
-          .split(",")
-          .map((x) => x.trim().toLowerCase())
-          .filter(Boolean);
         const mMapel = String(m.mapel || "").trim().toLowerCase();
+        const mNip = String(m.nip || m.guruNip || "").trim();
+        const mGuru = String(m.guru || m.guruNama || "").trim().toLowerCase();
+        const hasOwner = Boolean(mNip || mGuru);
         const sameGuru =
-          (s.nip && m.nip && String(s.nip).trim() === String(m.nip).trim()) ||
-          (s.nama && m.guru && String(s.nama).trim().toLowerCase() === String(m.guru).trim().toLowerCase());
-        if (!sameGuru && guruMapelList.length && !guruMapelList.includes(mMapel)) {
+          (sessNip && mNip && sessNip === mNip) ||
+          (sessName && mGuru && sessName === mGuru);
+        if (hasOwner) {
+          if (!sameGuru) return false;
+        } else if (guruMapelLower.length && !guruMapelLower.includes(mMapel)) {
+          return false;
+        }
+        if (s.kelasList?.length && kList.length && !kList.some((c) => s.kelasList.includes(c))) {
           return false;
         }
       }
@@ -1900,6 +1928,8 @@
       })).filter((r) => r.url);
 
       const id = document.getElementById("pId").value || "m-" + docId();
+      const existingM = state.meetings.find((m) => m.id === id);
+      const s = state.session;
       const item = {
         id,
         kelasList,
@@ -1909,6 +1939,8 @@
         hari: document.getElementById("pHari").value,
         visible: document.getElementById("pVisible").checked,
         komentar: document.getElementById("pKomentar").value.trim(),
+        nip: existingM?.nip || (s?.role === "guru" ? String(s.id || "").trim() : ""),
+        guru: existingM?.guru || (s?.role === "guru" ? String(s.name || "").trim() : ""),
         resources
       };
 
@@ -2176,10 +2208,23 @@ const tugasChipBoxId = "tugasMapelChips";
     }
   }
       const kFilter = document.getElementById("filterTugasKelas").value || "ALL";
+      const guruMapelsLower = s?.role === "guru"
+        ? String(s.mapel || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)
+        : [];
+      const sessNipTugas = String(s?.nip || s?.id || "").trim();
       const list = state.assignments.filter((t) => {
         const tKelas = normalizeKelasCode(t.kelas);
         if (s.role === "siswa" && tKelas !== normalizeKelasCode(s.kelas)) return false;
-        if (s.role === "guru" && s.kelasList?.length && !s.kelasList.includes(tKelas)) return false;
+        if (s.role === "guru") {
+          if (s.kelasList?.length && !s.kelasList.includes(tKelas)) return false;
+          const tNip = String(t.guruNip || t.nip || "").trim();
+          const tMapel = String(t.mapel || "").trim().toLowerCase();
+          if (tNip) {
+            if (sessNipTugas && tNip !== sessNipTugas) return false;
+          } else if (guruMapelsLower.length && !guruMapelsLower.includes(tMapel)) {
+            return false;
+          }
+        }
         if (kFilter !== "ALL" && tKelas !== normalizeKelasCode(kFilter)) return false;
         return true;
       });
