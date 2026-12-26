@@ -250,6 +250,57 @@
         </div>
       </section>
 
+    
+      <!-- TAB 3: DATA GURU & SISWA (ADMIN) -->
+      <section id="tab-master" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-slate-900">Data Guru &amp; Siswa (Excel)</h2>
+              <p class="text-xs text-slate-500">Impor/ekspor template Excel dan sinkronkan data master ke Appwrite.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="downloadGuruTemplate()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold">Template Guru</button>
+              <button type="button" onclick="downloadSiswaTemplate()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold">Template Siswa</button>
+              <label class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold cursor-pointer">
+                Impor Guru (.xlsx)
+                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importGuruExcel(event)" />
+              </label>
+              <label class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold cursor-pointer">
+                Impor Siswa (.xlsx)
+                <input type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="importSiswaExcel(event)" />
+              </label>
+              <button type="button" onclick="pushAllMasterToCloud()" class="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold">
+                Kirim ke Appwrite
+              </button>
+              <button type="button" onclick="resetGuruDefault()" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold">
+                Reset Guru
+              </button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <div id="adminGuruCount" class="px-3 py-2 bg-slate-50 text-xs font-bold text-slate-700 border-b">Daftar Guru Resmi</div>
+              <div class="max-h-72 overflow-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2">No</th><th class="p-2">Nama</th><th class="p-2">NIP</th><th class="p-2">Mapel</th><th class="p-2">Kelas</th></tr></thead>
+                  <tbody id="adminGuruBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <div id="adminSiswaCount" class="px-3 py-2 bg-slate-50 text-xs font-bold text-slate-700 border-b">Daftar Siswa Terdaftar</div>
+              <div class="max-h-72 overflow-auto">
+                <table class="w-full text-xs text-left">
+                  <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2">NISN</th><th class="p-2">Nama</th><th class="p-2">Kelas</th></tr></thead>
+                  <tbody id="adminSiswaBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
     </main>
 
     <footer class="bg-slate-900 text-slate-300 text-xs py-3 px-4 no-print">
@@ -1220,9 +1271,22 @@
           <div class="col-span-full rounded-xl bg-blue-900 text-white p-3.5 flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="text-sm font-bold">${escapeHtml(g.name)}</div>
-              <div class="text-xs text-sky-200">Mapel: ${escapeHtml(g.mapelList.join(", ") || "-")} • Pertemuan &amp; Tugas</div>
+              <div class="text-xs text-sky-200">Mapel: ${escapeHtml(g.mapelList.join(", ") || "-")} • Navigasi Khusus Guru</div>
             </div>
-            <span class="px-2.5 py-1 rounded-lg bg-white/15 text-xs font-semibold">Sedang Dibuka</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="navigateAdminGuru('${escapeHtml(g.key)}','pertemuan')"
+                class="px-2.5 py-1 rounded-lg ${activeTab==='pertemuan'?'bg-white text-blue-950':'bg-white/15 hover:bg-white/25 text-white'} text-xs font-semibold">
+                Pertemuan
+              </button>
+              <button type="button" onclick="navigateAdminGuru('${escapeHtml(g.key)}','tugas')"
+                class="px-2.5 py-1 rounded-lg ${activeTab==='tugas'?'bg-white text-blue-950':'bg-white/15 hover:bg-white/25 text-white'} text-xs font-semibold">
+                Tugas
+              </button>
+              <button type="button" onclick="navigateAdminGuru('${escapeHtml(g.key)}','master')"
+                class="px-2.5 py-1 rounded-lg ${!document.getElementById('tab-master')?.classList.contains('hidden')?'bg-amber-300 text-slate-950':'bg-white/15 hover:bg-white/25 text-white'} text-xs font-semibold">
+                Excel Guru/Siswa
+              </button>
+            </div>
           </div>
         `;
         document.getElementById("tab-master")?.classList.add("hidden");
@@ -1255,20 +1319,61 @@
         const mCount = normMeetings.filter((m) => matchesGuruRecord(m, g)).length;
         const tCount = (state.assignments || []).filter((t) => matchesGuruRecord(t, g)).length;
         return `
-          <button type="button" onclick="selectAdminGuru('${escapeHtml(g.key)}')"
-            class="text-left rounded-xl border border-slate-200 hover:border-blue-600 bg-slate-50 hover:bg-blue-50/70 p-3.5 transition shadow-xs flex flex-col justify-between gap-2.5">
+          <div role="button" tabindex="0" onclick="selectAdminGuru('${escapeHtml(g.key)}')"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectAdminGuru('${escapeHtml(g.key)}');}"
+            class="cursor-pointer text-left rounded-xl border border-slate-200 hover:border-blue-600 bg-slate-50 hover:bg-blue-50/70 p-3.5 transition shadow-xs flex flex-col justify-between gap-2.5">
             <div>
               <div class="font-bold text-sm text-slate-900">${escapeHtml(g.name)}</div>
               <div class="text-xs font-semibold text-blue-900 mt-0.5">${escapeHtml(g.mapelList.join(", ") || "Mapel")}</div>
             </div>
-            <div class="flex items-center justify-between pt-2 border-t border-slate-200/80 text-[11px] font-semibold">
-              <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-900">${mCount} Pertemuan</span>
-              <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900">${tCount} Tugas</span>
-              <span class="text-blue-700">Buka →</span>
+            <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-200/80 text-[11px] font-semibold">
+              <button type="button" onclick="event.stopPropagation(); navigateAdminGuru('${escapeHtml(g.key)}','pertemuan')"
+                class="px-2 py-1 rounded bg-blue-100 hover:bg-blue-200 text-blue-900 transition">
+                ${mCount} Pertemuan
+              </button>
+              <button type="button" onclick="event.stopPropagation(); navigateAdminGuru('${escapeHtml(g.key)}','tugas')"
+                class="px-2 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 transition">
+                ${tCount} Tugas
+              </button>
+              <button type="button" onclick="event.stopPropagation(); navigateAdminGuru('${escapeHtml(g.key)}','master')"
+                class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 transition">
+                Excel Guru/Siswa
+              </button>
             </div>
-          </button>
+          </div>
         `;
       }).join("");
+    }
+
+    function navigateAdminGuru(key, tab = "pertemuan") {
+      const found = getGroupedTeachersForAdmin().find((g) => g.key === key);
+      if (!found) return;
+      state.adminSelectedGuru = found;
+      if (tab === "master") {
+        document.querySelectorAll(".tab-panel").forEach((el) => el.classList.add("hidden"));
+        const masterEl = document.getElementById("tab-master");
+        if (masterEl) {
+          masterEl.classList.remove("hidden");
+          renderAdminMaster();
+        }
+        document.getElementById("adminGuruBar").classList.remove("hidden");
+        document.querySelectorAll(".nav-btn").forEach((btn) => {
+          const active = btn.dataset.tab === "master";
+          btn.className = active
+            ? "nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-blue-900 text-white"
+            : "nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200";
+        });
+        renderAdminGuruBar();
+        masterEl?.scrollIntoView({ behavior: "smooth", block: "start" });
+        showToast(`Data Guru & Siswa (${found.name})`, "success");
+        return;
+      }
+      switchTab(tab);
+      renderAdminGuruBar();
+      renderPertemuan();
+      renderTugas();
+      document.getElementById(`tab-${tab}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast(`Membuka ${tab === "tugas" ? "Tugas" : "Pertemuan"}: ${found.name}`, "success");
     }
 
     function selectAdminGuru(key) {
