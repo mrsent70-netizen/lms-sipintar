@@ -1283,7 +1283,7 @@
         const g = state.adminSelectedGuru;
         backBtn.classList.remove("hidden");
         searchInput.classList.add("hidden");
-        subEl.innerHTML = `Menampilkan data guru: <strong class="text-blue-900">${escapeHtml(g.name)}</strong> (${escapeHtml(g.mapelList.join(", ") || "Mapel")})`;
+        subEl.innerHTML = `<strong class="text-blue-900">${escapeHtml(g.name)}</strong> (${escapeHtml(g.mapelList.join(", ") || "Mapel")})`;
         document.getElementById("navAdminMaster")?.classList.add("hidden");
         grid.innerHTML = `
           <div class="col-span-full rounded-xl bg-blue-900 text-white p-3.5 flex flex-wrap items-center justify-between gap-2">
