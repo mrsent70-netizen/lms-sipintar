@@ -118,6 +118,10 @@
             class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
             Tugas &amp; Pengumpulan
           </button>
+          <button id="navAdminMaster" data-tab="master" onclick="switchTab('master')"
+            class="nav-btn hidden px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">
+            Data Guru &amp; Siswa
+          </button>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button id="btnExportNilai" type="button" onclick="exportNilaiExcel()"
@@ -1195,7 +1199,9 @@
       } else if (s.role === "guru") {
         banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola pertemuan, unggah video bebas iklan ke Appwrite Storage, terbitkan tugas, revisi nilai (0–100), dan ekspor rekap Excel.</span>`;
       } else {
-        banner.innerHTML = `<span><strong>Mode Admin:</strong> Kelola pengaturan Appwrite, ekspor rekap nilai, dan pantau pertemuan serta tugas seluruh guru.</span>`;
+        const gCount = getGroupedTeachersForAdmin().length;
+        const sCount = (state.students || []).length;
+        banner.innerHTML = `<span><strong>Mode Admin:</strong> Kelola pengaturan Appwrite, ekspor rekap nilai, dan pantau pertemuan serta tugas seluruh guru.</span><span class="text-xs font-semibold text-blue-900">Guru: ${gCount} • Siswa: ${sCount}</span>`;
       }
 
       switchTab("pertemuan");
@@ -1335,6 +1341,7 @@
                 class="px-2 py-1 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-900 transition">
                 ${tCount} Tugas
               </button>
+              <span class="px-2 py-1 rounded bg-slate-100 text-slate-700">${(state.students || []).filter(st => parseKelasList(g.kelasList).includes(normalizeKelasCode(st.kelas))).length} Siswa</span>
               <button type="button" onclick="event.stopPropagation(); navigateAdminGuru('${escapeHtml(g.key)}','master')"
                 class="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 transition">
                 Excel Guru/Siswa
@@ -1513,7 +1520,9 @@
         tabName = "pertemuan";
       }
       document.querySelectorAll(".tab-panel").forEach((el) => el.classList.add("hidden"));
-      document.getElementById(`tab-${tabName}`).classList.remove("hidden");
+      const targetPanel = document.getElementById(`tab-${tabName}`);
+      if (targetPanel) targetPanel.classList.remove("hidden");
+      if (tabName === "master" && state.session?.role === "admin") renderAdminMaster();
       if (state.session?.role === "admin") {
         const isMaster = tabName === "master";
         document.getElementById("adminGuruBar").classList.toggle("hidden", isMaster);
@@ -1538,7 +1547,15 @@
       if (state.session?.role === "admin") renderAdminGuruBar();
       renderPertemuan();
       renderTugas();
-      if (state.session?.role === "admin") renderAdminMaster();
+      if (state.session?.role === "admin") {
+        renderAdminMaster();
+        const gCount = getGroupedTeachersForAdmin().length;
+        const sCount = (state.students || []).length;
+        const banner = document.getElementById("roleBanner");
+        if (banner) {
+          banner.innerHTML = `<span><strong>Mode Admin:</strong> Kelola pengaturan Appwrite, ekspor rekap nilai, dan pantau pertemuan serta tugas seluruh guru.</span><span class="text-xs font-semibold text-blue-900">Guru: ${gCount} • Siswa: ${sCount}</span>`;
+        }
+      }
     }
 
     function extractYouTubeId(url = "") {
