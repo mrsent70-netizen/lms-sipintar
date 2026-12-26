@@ -3038,21 +3038,48 @@ const tugasChipBoxId = "tugasMapelChips";
       const file = e.target.files?.[0];
       if (!file) return;
       const rows = await readExcelRows(file);
+      const prevCount = state.students.length;
+      const mergeMode = prevCount > 0
+        ? confirm(
+            `Saat ini sudah ada ${prevCount} siswa.\n` +
+            `OK = GABUNGKAN (tambah siswa baru & perbarui NISN yang sama, siswa lama tetap aman).\n` +
+            `Batal = TIMPA SEMUA (ganti seluruh daftar siswa dengan file Excel ini).`
+          )
+        : false;
+
       const seenNisn = new Map();
-      rows.forEach((r, idx) => {
+      if (mergeMode) {
+        state.students.forEach((s) => {
+          const nisn = String(s.nisn || "").trim();
+          const nama = String(s.nama || "").trim();
+          const kelas = normalizeKelasCode(s.kelas || "");
+          if (!nisn || !nama) return;
+          seenNisn.set(nisn, { nisn, nama, kelas });
+        });
+      }
+
+      const importedList = [];
+      rows.forEach((r) => {
         const nisn = String(r.NISN ?? r.nisn ?? "").trim();
         const nama = String(r["NAMA SISWA"] ?? r.NAMA ?? r.nama ?? "").trim();
         const kelas = normalizeKelasCode(r.KELAS ?? r.kelas ?? "");
         if (!nisn || !nama) return;
-        seenNisn.set(nisn, { nisn, nama, kelas, _row: idx });
+        const entry = { nisn, nama, kelas };
+        seenNisn.set(nisn, entry);
+        importedList.push(entry);
       });
-      state.students = [...seenNisn.values()].map(({ nisn, nama, kelas }) => ({ nisn, nama, kelas }));
+
+      state.students = [...seenNisn.values()];
       saveJson(STORAGE_KEYS.students, state.students);
       renderAll();
+
+      const uploadTargets = mergeMode ? importedList : state.students;
+      const modeLabel = mergeMode ? "digabungkan" : "ditimpa";
+
       if (cloudReady) {
-        showToast(`Mengunggah ${state.students.length} data siswa ke Appwrite...`, "info");
+        showToast(`Mengunggah ${uploadTargets.length} data siswa (${modeLabel}) ke Appwrite...`, "info");
         let ok = 0;
-        await runInBatches(state.students, 10, async (s, idx) => {
+        await runInBatches(uploadTargets, 10, async (s, idx) => {
           const sent = await upsertCloudDoc(state.cloudCfg.colStudents, s.nisn || `stu_${idx}`, s);
           if (sent) ok++;
         }, (done, total) => {
@@ -3060,9 +3087,9 @@ const tugasChipBoxId = "tugasMapelChips";
             showToast(`Impor siswa ke Appwrite: ${done}/${total}...`, "info");
           }
         });
-        showToast(`Impor siswa selesai: ${state.students.length} data (Cloud: ${ok} tersinkron).`, "success");
+        showToast(`Impor siswa ${modeLabel}: total ${state.students.length} siswa (Cloud: ${ok}/${uploadTargets.length} tersinkron).`, "success");
       } else {
-        showToast(`Impor ${state.students.length} data siswa berhasil (lokal).`, "success");
+        showToast(`Impor siswa ${modeLabel}: total ${state.students.length} siswa (lokal).`, "success");
       }
       e.target.value = "";
     }
