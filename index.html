@@ -1294,6 +1294,7 @@
             <span class="px-2.5 py-1 rounded-lg bg-white/15 text-xs font-semibold">Sedang Dibuka</span>
           </div>
         `;
+        document.getElementById("tab-master")?.classList.add("hidden");
         if (activeTab === "pertemuan") tabPertemuan.classList.remove("hidden");
         if (activeTab === "tugas") tabTugas.classList.remove("hidden");
         return;
@@ -1475,7 +1476,12 @@
       document.querySelectorAll(".tab-panel").forEach((el) => el.classList.add("hidden"));
       document.getElementById(`tab-${tabName}`).classList.remove("hidden");
       if (state.session?.role === "admin") {
-        document.getElementById("adminGuruBar").classList.toggle("hidden", tabName === "master");
+        const isMaster = tabName === "master";
+        document.getElementById("adminGuruBar").classList.toggle("hidden", isMaster);
+        const navMaster = document.getElementById("navAdminMaster");
+        if (navMaster) {
+          navMaster.classList.toggle("hidden", Boolean(state.adminSelectedGuru));
+        }
       }
       document.querySelectorAll(".nav-btn").forEach((btn) => {
         const active = btn.dataset.tab === tabName;
@@ -2388,6 +2394,9 @@ const tugasChipBoxId = "tugasMapelChips";
       tugasMapelInput.value = guruMapels[0];
     }
   }
+      if (s?.role === "admin") {
+        document.getElementById("navAdminMaster")?.classList.toggle("hidden", Boolean(state.adminSelectedGuru));
+      }
       const kFilter = document.getElementById("filterTugasKelas").value || "ALL";
       const guruMapelsLower = s?.role === "guru"
         ? String(s.mapel || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)
