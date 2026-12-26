@@ -1473,6 +1473,9 @@
 
     function switchTab(tabName) {
       if (tabName === "master" && state.session?.role !== "admin") return;
+      if (tabName === "master" && state.session?.role === "admin" && state.adminSelectedGuru) {
+        tabName = "pertemuan";
+      }
       document.querySelectorAll(".tab-panel").forEach((el) => el.classList.add("hidden"));
       document.getElementById(`tab-${tabName}`).classList.remove("hidden");
       if (state.session?.role === "admin") {
@@ -2395,7 +2398,11 @@ const tugasChipBoxId = "tugasMapelChips";
     }
   }
       if (s?.role === "admin") {
-        document.getElementById("navAdminMaster")?.classList.toggle("hidden", Boolean(state.adminSelectedGuru));
+        const hideMaster = Boolean(state.adminSelectedGuru);
+        document.getElementById("navAdminMaster")?.classList.toggle("hidden", hideMaster);
+        if (hideMaster) {
+          document.getElementById("tab-master")?.classList.add("hidden");
+        }
       }
       const kFilter = document.getElementById("filterTugasKelas").value || "ALL";
       const guruMapelsLower = s?.role === "guru"
