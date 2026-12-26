@@ -1003,14 +1003,25 @@
       const cfg = state.cloudCfg;
       try {
         const { Query } = window.Appwrite;
-        const limitQ = [Query.limit(500)];
         let okCount = 0;
 
         const fetchCol = async (colId, fallback) => {
           try {
-            const res = await appwriteDatabases.listDocuments(cfg.databaseId, colId, limitQ);
+            let allDocs = [];
+            let offset = 0;
+            const pageSize = 100;
+            while (true) {
+              const res = await appwriteDatabases.listDocuments(cfg.databaseId, colId, [
+                Query.limit(pageSize),
+                Query.offset(offset)
+              ]);
+              const batch = res.documents || [];
+              allDocs = allDocs.concat(batch);
+              if (batch.length < pageSize) break;
+              offset += pageSize;
+            }
             okCount++;
-            return { ok: true, docs: (res.documents || []).map(parsePayloadDoc).filter(Boolean) };
+            return { ok: true, docs: allDocs.map(parsePayloadDoc).filter(Boolean) };
           } catch {
             return { ok: false, docs: fallback };
           }
@@ -1088,16 +1099,21 @@
     async function pushAllMasterToCloud() {
       if (!cloudReady) return showToast("Appwrite belum terhubung.", "error");
       const cfg = state.cloudCfg;
-      for (const rawT of state.teachers) {
+      showToast("Mengirim data guru & siswa ke Appwrite...", "info");
+      await runInBatches(state.teachers, 10, async (rawT) => {
         const t = normalizeTeacher(rawT);
         await upsertCloudDoc(cfg.colTeachers, teacherDocKey(t), t);
-      }
-      for (const s of state.students) {
-        await upsertCloudDoc(cfg.colStudents, s.nisn || docId(), {
+      });
+      await runInBatches(state.students, 10, async (s, idx) => {
+        await upsertCloudDoc(cfg.colStudents, s.nisn || `stu_${idx}_${docId()}`, {
           ...s,
           kelas: normalizeKelasCode(s.kelas)
         });
-      }
+      }, (done, total) => {
+        if (done === total || done % 50 === 0) {
+          showToast(`Sinkron siswa ke Appwrite: ${done}/${total}`, "info");
+        }
+      });
       showToast("Data master guru & siswa dikirim ke Appwrite.", "success");
     }
 
@@ -2962,32 +2978,63 @@ const tugasChipBoxId = "tugasMapelChips";
 
       state.teachers = parsed;
       saveJson(STORAGE_KEYS.teachers, state.teachers);
-      if (cloudReady) {
-        for (const t of state.teachers) {
-          await upsertCloudDoc(state.cloudCfg.colTeachers, teacherDocKey(t), t);
-        }
-      }
       renderAll();
-      showToast(`Impor ${state.teachers.length} entri guru/mapel berhasil.`, "success");
+      if (cloudReady) {
+        showToast(`Mengunggah ${state.teachers.length} data guru ke Appwrite...`, "info");
+        let ok = 0;
+        await runInBatches(state.teachers, 10, async (t) => {
+          const sent = await upsertCloudDoc(state.cloudCfg.colTeachers, teacherDocKey(t), t);
+          if (sent) ok++;
+        });
+        showToast(`Impor guru selesai: ${state.teachers.length} data (Cloud: ${ok} tersinkron).`, "success");
+      } else {
+        showToast(`Impor ${state.teachers.length} entri guru/mapel berhasil (lokal).`, "success");
+      }
+      e.target.value = "";
     }
 
     async function importSiswaExcel(e) {
       const file = e.target.files?.[0];
       if (!file) return;
       const rows = await readExcelRows(file);
-      state.students = rows.map((r) => ({
-        nisn: String(r.NISN || "").trim(),
-        nama: String(r["NAMA SISWA"] || r.NAMA || "").trim(),
-        kelas: normalizeKelasCode(r.KELAS || "")
-      })).filter((s) => s.nisn && s.nama);
+      const seenNisn = new Map();
+      rows.forEach((r, idx) => {
+        const nisn = String(r.NISN ?? r.nisn ?? "").trim();
+        const nama = String(r["NAMA SISWA"] ?? r.NAMA ?? r.nama ?? "").trim();
+        const kelas = normalizeKelasCode(r.KELAS ?? r.kelas ?? "");
+        if (!nisn || !nama) return;
+        seenNisn.set(nisn, { nisn, nama, kelas, _row: idx });
+      });
+      state.students = [...seenNisn.values()].map(({ nisn, nama, kelas }) => ({ nisn, nama, kelas }));
       saveJson(STORAGE_KEYS.students, state.students);
-      if (cloudReady) {
-        for (const s of state.students) {
-          await upsertCloudDoc(state.cloudCfg.colStudents, s.nisn || docId(), s);
-        }
-      }
       renderAll();
-      showToast(`Impor ${state.students.length} data siswa berhasil.`, "success");
+      if (cloudReady) {
+        showToast(`Mengunggah ${state.students.length} data siswa ke Appwrite...`, "info");
+        let ok = 0;
+        await runInBatches(state.students, 10, async (s, idx) => {
+          const sent = await upsertCloudDoc(state.cloudCfg.colStudents, s.nisn || `stu_${idx}`, s);
+          if (sent) ok++;
+        }, (done, total) => {
+          if (done === total || done % 60 === 0) {
+            showToast(`Impor siswa ke Appwrite: ${done}/${total}...`, "info");
+          }
+        });
+        showToast(`Impor siswa selesai: ${state.students.length} data (Cloud: ${ok} tersinkron).`, "success");
+      } else {
+        showToast(`Impor ${state.students.length} data siswa berhasil (lokal).`, "success");
+      }
+      e.target.value = "";
+    }
+
+    async function runInBatches(items, batchSize, worker, onProgress) {
+      const total = items.length;
+      let done = 0;
+      for (let i = 0; i < total; i += batchSize) {
+        const chunk = items.slice(i, i + batchSize);
+        await Promise.all(chunk.map((item, idx) => worker(item, i + idx)));
+        done += chunk.length;
+        if (onProgress) onProgress(done, total);
+      }
     }
 
     async function deleteCollectionDocs(collectionId) {
@@ -2999,14 +3046,14 @@ const tugasChipBoxId = "tugasMapelChips";
         const res = await appwriteDatabases.listDocuments(cfg.databaseId, collectionId, [Query.limit(100)]);
         const docs = res.documents || [];
         if (!docs.length) break;
-        for (const doc of docs) {
+        await runInBatches(docs, 10, async (doc) => {
           try {
             await appwriteDatabases.deleteDocument(cfg.databaseId, collectionId, doc.$id);
             deleted++;
           } catch (err) {
             console.warn("Gagal hapus dokumen Appwrite:", doc.$id, err);
           }
-        }
+        });
         if (docs.length < 100) break;
       }
       return deleted;
