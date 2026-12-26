@@ -646,7 +646,7 @@
       databaseId: "6b27b32900230d643c24",
       colMeetings: "meetings",
       colTeachers: "6b27b4b9003cd75c0dc0",
-      colStudents: "students",
+      colStudents: "6b27b4f7002dc79fbddf",
       colAssignments: "6b2da99e002afe606442",
       colSubmissions: "6b2dac47002de1922ea4",
       bucketId: "tugas_files"
@@ -806,7 +806,7 @@
         databaseId: (saved.databaseId || "").trim() || DEFAULT_CLOUD_CONFIG.databaseId,
         colMeetings: (saved.colMeetings || "").trim() || DEFAULT_CLOUD_CONFIG.colMeetings,
         colTeachers: migrateTableId(saved.colTeachers, "teachers", DEFAULT_CLOUD_CONFIG.colTeachers),
-        colStudents: (saved.colStudents || "").trim() || DEFAULT_CLOUD_CONFIG.colStudents,
+        colStudents: migrateTableId(saved.colStudents, "students", DEFAULT_CLOUD_CONFIG.colStudents),
         colAssignments: migrateTableId(saved.colAssignments, "assignments", DEFAULT_CLOUD_CONFIG.colAssignments),
         colSubmissions: migrateTableId(saved.colSubmissions, "submissions", DEFAULT_CLOUD_CONFIG.colSubmissions),
         bucketId: (saved.bucketId || "").trim() || DEFAULT_CLOUD_CONFIG.bucketId
@@ -974,23 +974,36 @@
       return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     }
 
-    async function upsertCloudDoc(collectionId, itemId, dataObj) {
+    async function upsertCloudDoc(collectionId, itemId, dataObj, retries = 3) {
       if (!cloudReady || !appwriteDatabases) return false;
       const cfg = state.cloudCfg;
       const safeId = String(itemId || docId()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 36) || docId();
       const payload = JSON.stringify({ ...dataObj, id: itemId, updatedAt: new Date().toISOString() });
-      try {
-        await appwriteDatabases.updateDocument(cfg.databaseId, collectionId, safeId, { payload });
-        return true;
-      } catch {
+      const docData = { payload };
+      if (collectionId === cfg.colStudents) {
+        docData.nisn = String(dataObj.nisn || "").trim();
+        docData.nama = String(dataObj.nama || "").trim();
+        docData.kelas = normalizeKelasCode(dataObj.kelas || "");
+        docData.password = String(dataObj.password || dataObj.nisn || "").trim();
+      }
+      for (let attempt = 1; attempt <= retries; attempt++) {
         try {
-          await appwriteDatabases.createDocument(cfg.databaseId, collectionId, safeId, { payload });
+          await appwriteDatabases.updateDocument(cfg.databaseId, collectionId, safeId, docData);
           return true;
-        } catch (err) {
-          console.warn("Appwrite upsert error:", err);
-          return false;
+        } catch {
+          try {
+            await appwriteDatabases.createDocument(cfg.databaseId, collectionId, safeId, docData);
+            return true;
+          } catch (err) {
+            if (attempt === retries) {
+              console.warn("Appwrite upsert error:", safeId, err);
+              return false;
+            }
+            await new Promise((r) => setTimeout(r, 250 * attempt));
+          }
         }
       }
+      return false;
     }
 
     async function syncFromCloud(showMsg = false) {
@@ -1008,22 +1021,45 @@
         const fetchCol = async (colId, fallback) => {
           try {
             let allDocs = [];
+            const seenIds = new Set();
             let offset = 0;
+            let totalExpected = null;
             const pageSize = 100;
             while (true) {
-              const res = await appwriteDatabases.listDocuments(cfg.databaseId, colId, [
-                Query.limit(pageSize),
-                Query.offset(offset)
-              ]);
+              let res = null;
+              let lastErr = null;
+              for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                  res = await appwriteDatabases.listDocuments(cfg.databaseId, colId, [
+                    Query.limit(pageSize),
+                    Query.offset(offset)
+                  ]);
+                  lastErr = null;
+                  break;
+                } catch (err) {
+                  lastErr = err;
+                  await new Promise((r) => setTimeout(r, 300 * attempt));
+                }
+              }
+              if (lastErr || !res) throw lastErr || new Error("Gagal memuat halaman");
+              if (totalExpected === null) totalExpected = Number(res.total ?? 0);
               const batch = res.documents || [];
-              allDocs = allDocs.concat(batch);
-              if (batch.length < pageSize) break;
-              offset += pageSize;
+              if (!batch.length) break;
+              for (const d of batch) {
+                if (d.$id && !seenIds.has(d.$id)) {
+                  seenIds.add(d.$id);
+                  allDocs.push(d);
+                }
+              }
+              offset += batch.length;
+              if (offset >= totalExpected || batch.length < pageSize) break;
+              await new Promise((r) => setTimeout(r, 80));
             }
             okCount++;
-            return { ok: true, docs: allDocs.map(parsePayloadDoc).filter(Boolean) };
-          } catch {
-            return { ok: false, docs: fallback };
+            return { ok: true, docs: allDocs.map(parsePayloadDoc).filter(Boolean), total: totalExpected ?? allDocs.length };
+          } catch (err) {
+            console.warn("fetchCol error:", colId, err);
+            return { ok: false, docs: fallback, total: fallback?.length || 0 };
           }
         };
 
@@ -1056,13 +1092,18 @@
           }
         }
         if (sRes.ok && sRes.docs.length) {
-          state.students = sRes.docs.map((st) => ({
-            ...st,
-            nisn: String(st.nisn || "").trim(),
-            nama: String(st.nama || st["NAMA SISWA"] || "").trim(),
-            kelas: normalizeKelasCode(st.kelas || st.KELAS || "")
-          }));
-          saveJson(STORAGE_KEYS.students, state.students);
+          const prevStuCount = state.students.length;
+          if (prevStuCount > 0 && sRes.docs.length < prevStuCount && sRes.docs.length < (sRes.total || 0)) {
+            showToast(`Peringatan: hasil sinkron siswa (${sRes.docs.length}) parsial dibanding lokal (${prevStuCount}). Data lokal dipertahankan.`, "error");
+          } else {
+            state.students = sRes.docs.map((st) => ({
+              ...st,
+              nisn: String(st.nisn || st.$id || "").trim(),
+              nama: String(st.nama || st["NAMA SISWA"] || "").trim(),
+              kelas: normalizeKelasCode(st.kelas || st.KELAS || "")
+            }));
+            saveJson(STORAGE_KEYS.students, state.students);
+          }
           if (state.session?.role === "siswa") {
             const matchedSiswa = state.students.find((st) => String(st.nisn) === String(state.session.id));
             if (matchedSiswa?.kelas) {
@@ -3026,7 +3067,7 @@ const tugasChipBoxId = "tugasMapelChips";
       e.target.value = "";
     }
 
-    async function runInBatches(items, batchSize, worker, onProgress) {
+    async function runInBatches(items, batchSize, worker, onProgress, delayMs = 100) {
       const total = items.length;
       let done = 0;
       for (let i = 0; i < total; i += batchSize) {
@@ -3034,27 +3075,37 @@ const tugasChipBoxId = "tugasMapelChips";
         await Promise.all(chunk.map((item, idx) => worker(item, i + idx)));
         done += chunk.length;
         if (onProgress) onProgress(done, total);
+        if (i + batchSize < total && delayMs > 0) {
+          await new Promise((r) => setTimeout(r, delayMs));
+        }
       }
     }
 
-    async function deleteCollectionDocs(collectionId) {
+    async function deleteCollectionDocs(collectionId, label = "dokumen") {
       if (!cloudReady || !appwriteDatabases || !collectionId) return 0;
       const cfg = state.cloudCfg;
       const { Query } = window.Appwrite;
       let deleted = 0;
       while (true) {
-        const res = await appwriteDatabases.listDocuments(cfg.databaseId, collectionId, [Query.limit(100)]);
+        const res = await appwriteDatabases.listDocuments(cfg.databaseId, collectionId, [Query.limit(100), Query.offset(0)]);
         const docs = res.documents || [];
         if (!docs.length) break;
-        await runInBatches(docs, 10, async (doc) => {
-          try {
-            await appwriteDatabases.deleteDocument(cfg.databaseId, collectionId, doc.$id);
-            deleted++;
-          } catch (err) {
-            console.warn("Gagal hapus dokumen Appwrite:", doc.$id, err);
+        await runInBatches(docs, 15, async (doc) => {
+          for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+              await appwriteDatabases.deleteDocument(cfg.databaseId, collectionId, doc.$id);
+              deleted++;
+              return;
+            } catch (err) {
+              if (attempt === 3) {
+                console.warn("Gagal hapus dokumen Appwrite:", doc.$id, err);
+              } else {
+                await new Promise((r) => setTimeout(r, 200 * attempt));
+              }
+            }
           }
-        });
-        if (docs.length < 100) break;
+        }, null, 60);
+        showToast(`Menghapus ${label} di Appwrite: ${deleted} terhapus...`, "info");
       }
       return deleted;
     }
@@ -3062,7 +3113,8 @@ const tugasChipBoxId = "tugasMapelChips";
     async function clearAllGuruData() {
       if (!confirm("Hapus SEMUA data guru di aplikasi dan Appwrite agar siap diimpor ulang?")) return;
       if (!confirm("Konfirmasi kedua: seluruh dokumen di koleksi Guru Appwrite akan dihapus permanen. Lanjutkan?")) return;
-      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colTeachers);
+      showToast("Memulai penghapusan data guru di Appwrite...", "info");
+      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colTeachers, "guru");
       state.teachers = [];
       saveJson(STORAGE_KEYS.teachers, state.teachers);
       state.selectedGuru = null;
@@ -3074,7 +3126,8 @@ const tugasChipBoxId = "tugasMapelChips";
     async function clearAllSiswaData() {
       if (!confirm("Hapus SEMUA data siswa di aplikasi dan Appwrite agar siap diimpor ulang?")) return;
       if (!confirm("Konfirmasi kedua: seluruh dokumen di koleksi Siswa Appwrite akan dihapus permanen. Lanjutkan?")) return;
-      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colStudents);
+      showToast("Memulai penghapusan data siswa di Appwrite...", "info");
+      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colStudents, "siswa");
       state.students = [];
       saveJson(STORAGE_KEYS.students, state.students);
       renderAll();
