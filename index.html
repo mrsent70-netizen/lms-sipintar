@@ -1096,12 +1096,13 @@
           if (prevStuCount > 0 && sRes.docs.length < prevStuCount && sRes.docs.length < (sRes.total || 0)) {
             showToast(`Peringatan: hasil sinkron siswa (${sRes.docs.length}) parsial dibanding lokal (${prevStuCount}). Data lokal dipertahankan.`, "error");
           } else {
-            state.students = sRes.docs.map((st) => ({
+            state.students = sortStudentsList(sRes.docs.map((st) => ({
               ...st,
               nisn: String(st.nisn || st.$id || "").trim(),
               nama: String(st.nama || st["NAMA SISWA"] || "").trim(),
-              kelas: normalizeKelasCode(st.kelas || st.KELAS || "")
-            }));
+              kelas: normalizeKelasCode(st.kelas || st.KELAS || ""),
+              orderNo: Number.isFinite(Number(st.orderNo ?? st.no)) ? Number(st.orderNo ?? st.no) : null
+            })));
             saveJson(STORAGE_KEYS.students, state.students);
           }
           if (state.session?.role === "siswa") {
@@ -2911,6 +2912,27 @@ const tugasChipBoxId = "tugasMapelChips";
       XLSX.writeFile(wb, `Rekap_Nilai_SIPINTAR13_${kFilter}.xlsx`);
     }
 
+    function compareKelasCode(a = "", b = "") {
+      const pa = String(a).split(".").map((n) => parseInt(n, 10));
+      const pb = String(b).split(".").map((n) => parseInt(n, 10));
+      if (!isNaN(pa[0]) && !isNaN(pb[0]) && pa[0] !== pb[0]) return pa[0] - pb[0];
+      if (!isNaN(pa[1]) && !isNaN(pb[1]) && pa[1] !== pb[1]) return pa[1] - pb[1];
+      return String(a).localeCompare(String(b), "id", { numeric: true });
+    }
+
+    function sortStudentsList(list = []) {
+      return [...list].sort((a, b) => {
+        const oa = Number.isFinite(Number(a.orderNo)) ? Number(a.orderNo) : null;
+        const ob = Number.isFinite(Number(b.orderNo)) ? Number(b.orderNo) : null;
+        if (oa !== null && ob !== null && oa !== ob) return oa - ob;
+        if (oa !== null && ob === null) return -1;
+        if (oa === null && ob !== null) return 1;
+        const kc = compareKelasCode(a.kelas || "", b.kelas || "");
+        if (kc !== 0) return kc;
+        return String(a.nama || "").localeCompare(String(b.nama || ""), "id", { sensitivity: "base" });
+      });
+    }
+
     // ADMIN MASTER (KHUSUS ADMIN)
     function renderAdminMaster() {
       document.getElementById("adminGuruCount").textContent = `Daftar Guru Resmi (${state.teachers.length})`;
@@ -2927,8 +2949,9 @@ const tugasChipBoxId = "tugasMapelChips";
         `;
       }).join("");
 
-      document.getElementById("adminSiswaCount").textContent = `Daftar Siswa Terdaftar (${state.students.length})`;
-      document.getElementById("adminSiswaBody").innerHTML = state.students.map((s) => `
+      const sortedStudents = sortStudentsList(state.students);
+      document.getElementById("adminSiswaCount").textContent = `Daftar Siswa Terdaftar (${sortedStudents.length})`;
+      document.getElementById("adminSiswaBody").innerHTML = sortedStudents.map((s) => `
         <tr>
           <td class="p-2">${escapeHtml(s.nisn)}</td>
           <td class="p-2">${escapeHtml(s.nama)}</td>
@@ -3048,28 +3071,34 @@ const tugasChipBoxId = "tugasMapelChips";
         : false;
 
       const seenNisn = new Map();
+      let maxOrder = 0;
       if (mergeMode) {
-        state.students.forEach((s) => {
+        sortStudentsList(state.students).forEach((s, idx) => {
           const nisn = String(s.nisn || "").trim();
           const nama = String(s.nama || "").trim();
           const kelas = normalizeKelasCode(s.kelas || "");
           if (!nisn || !nama) return;
-          seenNisn.set(nisn, { nisn, nama, kelas });
+          const ord = Number.isFinite(Number(s.orderNo)) ? Number(s.orderNo) : idx + 1;
+          if (ord > maxOrder) maxOrder = ord;
+          seenNisn.set(nisn, { nisn, nama, kelas, orderNo: ord });
         });
       }
 
       const importedList = [];
-      rows.forEach((r) => {
+      rows.forEach((r, idx) => {
         const nisn = String(r.NISN ?? r.nisn ?? "").trim();
         const nama = String(r["NAMA SISWA"] ?? r.NAMA ?? r.nama ?? "").trim();
         const kelas = normalizeKelasCode(r.KELAS ?? r.kelas ?? "");
         if (!nisn || !nama) return;
-        const entry = { nisn, nama, kelas };
+        const existing = seenNisn.get(nisn);
+        const rawNo = Number(r.NO ?? r.no);
+        const ord = existing?.orderNo ?? (Number.isFinite(rawNo) && rawNo > 0 ? rawNo : maxOrder + idx + 1);
+        const entry = { nisn, nama, kelas, orderNo: ord };
         seenNisn.set(nisn, entry);
         importedList.push(entry);
       });
 
-      state.students = [...seenNisn.values()];
+      state.students = sortStudentsList([...seenNisn.values()]);
       saveJson(STORAGE_KEYS.students, state.students);
       renderAll();
 
