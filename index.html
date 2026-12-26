@@ -1946,13 +1946,153 @@
     }
 
     // TUGAS & PENGUMPULAN
+    let editingTugasId = null;
+
+    function canManageTugasItem(t) {
+      const s = state.session;
+      if (!s) return false;
+      if (s.role === "admin") return true;
+      if (s.role !== "guru") return false;
+      const guruNip = String(t?.guruNip || t?.nip || "").trim();
+      const sessNip = String(s?.nip || s?.id || "").trim();
+      return !guruNip || !sessNip || guruNip === sessNip;
+    }
+
+    function cancelEditTugas() {
+      editingTugasId = null;
+      const judulEl = document.getElementById("tugasJudul");
+      if (judulEl) judulEl.value = "";
+      const btn = document.querySelector('#tugasForm button[type="submit"]');
+      if (btn) btn.textContent = "Terbitkan Tugas";
+      const cancelBtn = document.getElementById("btnCancelEditTugas");
+      if (cancelBtn) cancelBtn.classList.add("hidden");
+    }
+
+    function editTugas(id) {
+      const t = (state.assignments || []).find((item) => String(item.id) === String(id));
+      if (!t) return;
+
+      editingTugasId = t.id;
+      const mapelEl = document.getElementById("tugasMapel");
+      const judulEl = document.getElementById("tugasJudul");
+      const kelasEl = document.getElementById("tugasKelas");
+
+      if (mapelEl) mapelEl.value = t.mapel || "";
+      if (judulEl) judulEl.value = t.judul || "";
+      if (kelasEl && t.kelas) kelasEl.value = normalizeKelasCode(t.kelas);
+
+      const form = document.getElementById("tugasForm");
+      const btn = form?.querySelector('button[type="submit"]');
+      if (btn) {
+        btn.textContent = "Simpan Perubahan";
+        let cancelBtn = document.getElementById("btnCancelEditTugas");
+        if (!cancelBtn) {
+          cancelBtn = document.createElement("button");
+          cancelBtn.id = "btnCancelEditTugas";
+          cancelBtn.type = "button";
+          cancelBtn.textContent = "Batal Edit";
+          cancelBtn.className = "md:col-span-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-sm font-semibold py-2";
+          cancelBtn.onclick = cancelEditTugas;
+          btn.parentElement?.appendChild(cancelBtn);
+        }
+        cancelBtn.classList.remove("hidden");
+      }
+
+      renderTugas();
+      judulEl?.focus();
+      judulEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    async function deleteTugas(id) {
+      if (!confirm("Hapus tugas ini beserta data pengumpulannya?")) return;
+
+      const prevAssignments = [...(state.assignments || [])];
+      const prevSubmissions = [...(state.submissions || [])];
+      const relatedSubs = prevSubmissions.filter((sub) => String(sub.tugasId) === String(id));
+
+      state.assignments = prevAssignments.filter((item) => String(item.id) !== String(id));
+      state.submissions = prevSubmissions.filter((sub) => String(sub.tugasId) !== String(id));
+      saveJson(STORAGE_KEYS.assignments, state.assignments);
+      saveJson(STORAGE_KEYS.submissions, state.submissions);
+
+      if (cloudReady && appwriteDatabases) {
+        try {
+          await appwriteDatabases.deleteDocument(
+            state.cloudCfg.databaseId,
+            state.cloudCfg.colAssignments,
+            id
+          );
+          for (const sub of relatedSubs) {
+            if (cloudReady && appwriteStorage) {
+              for (const att of normalizeAttachments(sub)) {
+                if (att.fileId) {
+                  try { await appwriteStorage.deleteFile(state.cloudCfg.bucketId || "tugas_files", att.fileId); } catch {}
+                }
+              }
+            }
+            if (sub.id) {
+              try {
+                await appwriteDatabases.deleteDocument(
+                  state.cloudCfg.databaseId,
+                  state.cloudCfg.colSubmissions,
+                  sub.id
+                );
+              } catch {}
+            }
+          }
+        } catch (err) {
+          console.error("Gagal hapus tugas di cloud:", err);
+          state.assignments = prevAssignments;
+          state.submissions = prevSubmissions;
+          saveJson(STORAGE_KEYS.assignments, state.assignments);
+          saveJson(STORAGE_KEYS.submissions, state.submissions);
+          renderTugas();
+          showToast("Gagal menghapus tugas di Appwrite: " + (err?.message || err), "error");
+          return;
+        }
+      }
+
+      if (String(editingTugasId) === String(id)) cancelEditTugas();
+      renderTugas();
+      showToast("Tugas berhasil dihapus.", "success");
+    }
+
     async function addTugas(e) {
       e.preventDefault();
+      const s = state.session;
+      const mapelVal = document.getElementById("tugasMapel").value.trim() || "IPA";
+      const judulVal = document.getElementById("tugasJudul").value.trim();
+      const kelasVal = normalizeKelasCode(document.getElementById("tugasKelas").value);
+      if (!judulVal) return;
+
+      if (editingTugasId) {
+        const idx = state.assignments.findIndex((item) => String(item.id) === String(editingTugasId));
+        if (idx >= 0) {
+          const updated = {
+            ...state.assignments[idx],
+            mapel: mapelVal,
+            judul: judulVal,
+            kelas: kelasVal,
+            updatedAt: new Date().toISOString()
+          };
+          state.assignments[idx] = updated;
+          saveJson(STORAGE_KEYS.assignments, state.assignments);
+          if (cloudReady) await upsertCloudDoc(state.cloudCfg.colAssignments, updated.id, updated);
+          cancelEditTugas();
+          renderTugas();
+          showToast("Perubahan tugas disimpan.", "success");
+          return;
+        }
+        cancelEditTugas();
+      }
+
       const tugas = {
         id: "t-" + docId(),
-        mapel: document.getElementById("tugasMapel").value.trim() || "IPA",
-        judul: document.getElementById("tugasJudul").value.trim(),
-        kelas: normalizeKelasCode(document.getElementById("tugasKelas").value),
+        mapel: mapelVal,
+        judul: judulVal,
+        kelas: kelasVal,
+        guruNip: s?.role === "guru" ? String(s.id || "").trim() : "",
+        guruNama: s?.role === "guru" ? String(s.name || "").trim() : "",
         createdAt: new Date().toISOString()
       };
       state.assignments.unshift(tugas);
@@ -2101,6 +2241,19 @@ const tugasChipBoxId = "tugasMapelChips";
           `;
         }).join("");
 
+        const tugasActions = canManageTugasItem(t) ? `
+          <div class="flex items-center gap-1.5 no-print">
+            <button type="button" onclick="editTugas('${escapeHtml(t.id)}')"
+              class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">
+              Edit
+            </button>
+            <button type="button" onclick="deleteTugas('${escapeHtml(t.id)}')"
+              class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+              Hapus
+            </button>
+          </div>
+        ` : "";
+
         return `
           <div class="rounded-xl border border-slate-200 p-4 space-y-3 bg-white">
             <div class="flex flex-wrap items-start justify-between gap-2">
@@ -2111,12 +2264,15 @@ const tugasChipBoxId = "tugasMapelChips";
                 </div>
                 <h3 class="font-bold text-slate-900 text-base mt-1">${escapeHtml(t.judul)}</h3>
               </div>
-              ${s.role === "siswa" ? `
-                <button type="button" onclick="openUploadTugasModal('${escapeHtml(t.id)}')"
-                  class="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold">
-                  ${mySub ? "Unggah Ulang / Tambah File" : "Unggah Tugas"}
-                </button>
-              ` : ""}
+              <div class="flex items-center gap-2">
+                ${s.role === "siswa" ? `
+                  <button type="button" onclick="openUploadTugasModal('${escapeHtml(t.id)}')"
+                    class="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold">
+                    ${mySub ? "Unggah Ulang / Tambah File" : "Unggah Tugas"}
+                  </button>
+                ` : ""}
+                ${tugasActions}
+              </div>
             </div>
             ${subsHtml ? `<div class="space-y-2">${subsHtml}</div>` : `<div class="text-xs text-slate-400">Belum ada pengumpulan.</div>`}
           </div>
