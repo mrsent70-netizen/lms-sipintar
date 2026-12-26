@@ -280,6 +280,12 @@
               <button type="button" onclick="resetGuruDefault()" class="px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold">
                 Reset Guru
               </button>
+              <button type="button" onclick="clearAllGuruData()" class="px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-900 text-xs font-semibold">
+                Hapus Semua Guru
+              </button>
+              <button type="button" onclick="clearAllSiswaData()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+                Hapus Semua Siswa
+              </button>
             </div>
           </div>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -661,10 +667,7 @@
       { no: 1, name: "Sentot Hardiono, S.Pd", nip: "197012152000121001", mapel: "IPA", kelas: "9.1, 9.2, 9.3, 9.4, 9.5" }
     ];
 
-    const DEFAULT_STUDENTS = [
-      { nisn: "0114829101", nama: "Siswa Contoh 1", kelas: "9.1" },
-      { nisn: "0114829102", nama: "Siswa Contoh 2", kelas: "9.1" }
-    ];
+    const DEFAULT_STUDENTS = [];
 
     const ALL_CLASSES = [
       "7.1","7.2","7.3","7.4","7.5","7.6","7.7","7.8","7.9",
@@ -2985,6 +2988,50 @@ const tugasChipBoxId = "tugasMapelChips";
       }
       renderAll();
       showToast(`Impor ${state.students.length} data siswa berhasil.`, "success");
+    }
+
+    async function deleteCollectionDocs(collectionId) {
+      if (!cloudReady || !appwriteDatabases || !collectionId) return 0;
+      const cfg = state.cloudCfg;
+      const { Query } = window.Appwrite;
+      let deleted = 0;
+      while (true) {
+        const res = await appwriteDatabases.listDocuments(cfg.databaseId, collectionId, [Query.limit(100)]);
+        const docs = res.documents || [];
+        if (!docs.length) break;
+        for (const doc of docs) {
+          try {
+            await appwriteDatabases.deleteDocument(cfg.databaseId, collectionId, doc.$id);
+            deleted++;
+          } catch (err) {
+            console.warn("Gagal hapus dokumen Appwrite:", doc.$id, err);
+          }
+        }
+        if (docs.length < 100) break;
+      }
+      return deleted;
+    }
+
+    async function clearAllGuruData() {
+      if (!confirm("Hapus SEMUA data guru di aplikasi dan Appwrite agar siap diimpor ulang?")) return;
+      if (!confirm("Konfirmasi kedua: seluruh dokumen di koleksi Guru Appwrite akan dihapus permanen. Lanjutkan?")) return;
+      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colTeachers);
+      state.teachers = [];
+      saveJson(STORAGE_KEYS.teachers, state.teachers);
+      state.selectedGuru = null;
+      state.adminSelectedGuru = null;
+      renderAll();
+      showToast(`Data guru dihapus (Lokal: kosong, Appwrite: ${deletedCloud} dokumen). Siap impor ulang.`, "success");
+    }
+
+    async function clearAllSiswaData() {
+      if (!confirm("Hapus SEMUA data siswa di aplikasi dan Appwrite agar siap diimpor ulang?")) return;
+      if (!confirm("Konfirmasi kedua: seluruh dokumen di koleksi Siswa Appwrite akan dihapus permanen. Lanjutkan?")) return;
+      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colStudents);
+      state.students = [];
+      saveJson(STORAGE_KEYS.students, state.students);
+      renderAll();
+      showToast(`Data siswa dihapus (Lokal: kosong, Appwrite: ${deletedCloud} dokumen). Siap impor ulang.`, "success");
     }
 
     function resetGuruDefault() {
