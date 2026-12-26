@@ -165,7 +165,7 @@
             &times; Tampilkan Semua Guru
           </button>
         </div>
-        <div id="siswaGuruChips" class="flex flex-wrap gap-2"></div>
+        <div id="siswaGuruChips" class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2"></div>
       </section>
 
       <!-- TAB 1: PERTEMUAN -->
@@ -1235,11 +1235,11 @@
         const isActive = activeKey === key;
         return `
           <button type="button" onclick="selectGuruForKbm('${escapeHtml(t.nip)}','${escapeHtml(t.mapel || "")}')"
-            class="px-3.5 py-2 rounded-xl border text-left transition ${isActive
+            class="w-full h-full px-2.5 py-2 rounded-xl border text-left transition flex flex-col justify-center min-w-0 ${isActive
               ? "bg-blue-900 text-white border-blue-900 shadow-sm"
               : "bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-300 hover:border-blue-400"}">
-            <div class="text-xs font-bold">${escapeHtml(guruName)}</div>
-            <div class="text-[11px] ${isActive ? "text-sky-200" : "text-slate-500"}">${escapeHtml(t.mapel || "Mapel")}</div>
+            <div class="text-[11px] sm:text-xs font-bold leading-snug line-clamp-2 break-words">${escapeHtml(guruName)}</div>
+            <div class="text-[10px] sm:text-[11px] leading-tight mt-0.5 truncate ${isActive ? "text-sky-200" : "text-slate-500"}">${escapeHtml(t.mapel || "Mapel")}</div>
           </button>
         `;
       }).join("");
@@ -1855,6 +1855,16 @@
       const d = new Date(val + "T00:00:00");
       const days = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
       if (!isNaN(d)) document.getElementById("pHari").value = days[d.getDay()];
+    }
+
+    function renderPertemuanResourcesEditor(resources = []) {
+      const box = document.getElementById("pResourcesList");
+      if (!box) return;
+      box.innerHTML = "";
+      const list = Array.isArray(resources) && resources.length
+        ? resources
+        : [{ title: "", url: "", kind: "" }];
+      list.forEach((r) => addResourceRow(r.title || "", r.url || "", r.kind || ""));
     }
 
     function addResourceRow(title = "", url = "", kind = "") {
