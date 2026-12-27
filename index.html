@@ -997,7 +997,16 @@
       }
       const cfg = state.cloudCfg;
       const safeId = makeSafeDocId(itemId || docId());
-      const payload = JSON.stringify({ ...dataObj, id: itemId, updatedAt: new Date().toISOString() });
+      const sanitizedObj = {
+        ...dataObj,
+        attachments: Array.isArray(dataObj.attachments)
+          ? dataObj.attachments.map((att) => ({
+              ...att,
+              url: String(att?.url || "").startsWith("data:") ? "" : (att?.url || "")
+            }))
+          : dataObj.attachments
+      };
+      const payload = JSON.stringify({ ...sanitizedObj, id: itemId, updatedAt: new Date().toISOString() });
       const docData = { payload };
       if (collectionId === cfg.colStudents) {
         docData.nisn = String(dataObj.nisn || "").trim();
@@ -2790,18 +2799,31 @@ const tugasChipBoxId = "tugasMapelChips";
         for (const item of uploadQueue) {
           let url = "";
           let fileId = null;
+          let storageOk = false;
           if (cloudReady && appwriteStorage) {
             try {
               const { ID } = window.Appwrite;
               const uploaded = await appwriteStorage.createFile(state.cloudCfg.bucketId || "tugas_files", ID.unique(), item.file);
               fileId = uploaded.$id;
               url = `${state.cloudCfg.endpoint}/storage/buckets/${state.cloudCfg.bucketId || "tugas_files"}/files/${fileId}/view?project=${state.cloudCfg.projectId}`;
+              storageOk = true;
             } catch (stErr) {
-              console.warn("Storage upload gagal, fallback dataUrl:", stErr);
+              console.warn("Storage upload gagal:", stErr);
               storageFallbackCount++;
-              url = await fileToDataUrl(item.file);
             }
-          } else {
+          }
+          if (!storageOk) {
+            if (cloudReady) {
+              for (const att of newAtts) {
+                if (att.fileId && appwriteStorage) {
+                  try { await appwriteStorage.deleteFile(state.cloudCfg.bucketId || "tugas_files", att.fileId); } catch {}
+                }
+              }
+              const msg = `Gagal mengunggah file "${item.name}" ke Appwrite Storage (bucket: ${state.cloudCfg.bucketId || "tugas_files"}). Pastikan bucket ada dan izin Create/Read untuk Any/Users aktif.`;
+              alert(msg);
+              showToast(msg, "error");
+              return;
+            }
             url = await fileToDataUrl(item.file);
           }
           newAtts.push({ name: item.name, url, fileId, isImage: item.isImage });
