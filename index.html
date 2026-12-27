@@ -198,7 +198,7 @@
             <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto no-print">
               <input id="searchPertemuan" type="search" oninput="renderPertemuan()" placeholder="Cari topik/catatan..."
                 class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-full sm:w-44" />
-              <select id="filterPertemuanKelas" onchange="onKelasFilterChange()"
+              <select id="filterPertemuanKelas" onchange="renderPertemuan()"
                 class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-full sm:w-auto"></select>
               <select id="filterPertemuanMapel" onchange="onMapelFilterChange()"
                 class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white w-full sm:w-auto">
@@ -241,12 +241,10 @@
           </div>
 
           <form id="tugasForm" onsubmit="addTugas(event)" class="grid grid-cols-1 md:grid-cols-12 gap-2.5 no-print">
-            <input id="tugasMapel" type="text" list="tugasMapelList" placeholder="Mapel (otomatis per kelas)"
-              class="md:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white" />
-            <datalist id="tugasMapelList"></datalist>
+            <input id="tugasMapel" type="hidden" value="" />
             <input id="tugasJudul" type="text" required placeholder="Judul / instruksi tugas"
               class="md:col-span-6 rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-            <select id="tugasKelas" onchange="syncTugasMapelByKelas()" class="md:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+            <select id="tugasKelas" class="md:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
             <button type="submit" class="md:col-span-2 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold py-2">
               Terbitkan Tugas
             </button>
@@ -256,13 +254,14 @@
         </div>
       </section>
 
+    
       <!-- TAB 3: DATA GURU & SISWA (ADMIN) -->
       <section id="tab-master" class="tab-panel hidden space-y-4">
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-lg font-bold text-slate-900">Data Guru &amp; Siswa (Excel)</h2>
-              <p class="text-xs text-slate-500">Impor/ekspor template Excel (mendukung pemetaan mapel per kelas) dan sinkronkan ke Appwrite.</p>
+              <p class="text-xs text-slate-500">Impor/ekspor template Excel dan sinkronkan data master ke Appwrite.</p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="downloadGuruTemplate()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold">Template Guru</button>
@@ -294,7 +293,7 @@
               <div id="adminGuruCount" class="px-3 py-2 bg-slate-50 text-xs font-bold text-slate-700 border-b">Daftar Guru Resmi</div>
               <div class="max-h-72 overflow-auto">
                 <table class="w-full text-xs text-left">
-                  <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2">No</th><th class="p-2">Nama</th><th class="p-2">NIP</th><th class="p-2">Mapel</th><th class="p-2">Kelas (Mapel)</th></tr></thead>
+                  <thead class="bg-slate-100 text-slate-600"><tr><th class="p-2">No</th><th class="p-2">Nama</th><th class="p-2">NIP</th><th class="p-2">Mapel</th><th class="p-2">Kelas</th></tr></thead>
                   <tbody id="adminGuruBody" class="divide-y divide-slate-100"></tbody>
                 </table>
               </div>
@@ -311,6 +310,7 @@
           </div>
         </div>
       </section>
+
     </main>
 
     <footer class="bg-slate-900 text-slate-300 text-xs py-3 px-4 no-print">
@@ -527,7 +527,7 @@
         </div>
         <div id="pKelasChecklist" class="flex flex-wrap gap-2 max-h-28 overflow-y-auto pt-1"></div>
         <p class="text-[11px] text-slate-500">
-          Centang kelas target. Jika mengajar 3 mapel berbeda per kelas, mapel akan otomatis menyesuaikan kelas yang dicentang.
+          Centang 1 kelas jika khusus kelas tersebut, atau centang 9.1, 9.2, 9.3 sekaligus agar edit materi/video cukup sekali.
         </p>
       </div>
 
@@ -730,10 +730,8 @@
 
     function parseKelasList(raw) {
       const chunks = Array.isArray(raw)
-        ? raw.flatMap((x) => String(x).split(/[,;
-]+/))
-        : String(raw || "").split(/[,;
-]+/);
+        ? raw.flatMap((x) => String(x).split(/[,;\n]+/))
+        : String(raw || "").split(/[,;\n]+/);
 
       const result = new Set();
 
@@ -759,24 +757,6 @@
       return [...result];
     }
 
-    function parseMapelPerKelasString(raw = "") {
-      const map = {};
-      const chunks = String(raw || "").split(/[;
-]+/);
-      for (const chunk of chunks) {
-        const trimmed = chunk.trim();
-        if (!trimmed) continue;
-        const m = trimmed.match(/^([0-9.\-\s,]+)\s*[:=]\s*(.+)$/);
-        if (!m) continue;
-        const mapelName = m[2].trim();
-        if (!mapelName) continue;
-        parseKelasList(m[1]).forEach((cls) => {
-          map[cls] = mapelName;
-        });
-      }
-      return map;
-    }
-
     function getGuruName(t = {}) {
       return String(t.name || t.nama || t.namaGuru || t["NAMA GURU"] || "").trim();
     }
@@ -786,82 +766,14 @@
       const mapel = String(t.mapel || t.MAPEL || t["MATA PELAJARAN"] || "").trim();
       const kelasRaw = t.kelas ?? t.KELAS ?? t["MENGAJAR KELAS"] ?? "";
       const kelasList = parseKelasList(kelasRaw);
-
-      const mapelPerKelas = {};
-      const rawMap = t.mapelPerKelas || t.kelasMapel || t.mapelKelas;
-      if (rawMap && typeof rawMap === "object") {
-        Object.entries(rawMap).forEach(([k, v]) => {
-          const cls = normalizeKelasCode(k);
-          const mp = String(v || "").trim();
-          if (cls && mp) mapelPerKelas[cls] = mp;
-        });
-      }
-      const parsedFromStr = parseMapelPerKelasString(
-        t["MAPEL PER KELAS"] || t.mapelPerKelasStr || kelasRaw
-      );
-      Object.assign(mapelPerKelas, parsedFromStr);
-
-      const mapelParts = mapel.split(",").map((x) => x.trim()).filter(Boolean);
-      if (mapelParts.length === 1 && kelasList.length) {
-        kelasList.forEach((cls) => {
-          if (!mapelPerKelas[cls]) mapelPerKelas[cls] = mapelParts[0];
-        });
-      }
-
       return {
         ...t,
         no: t.no || idx + 1,
         name: getGuruName(t),
         nip,
         mapel,
-        kelas: kelasList.join(", "),
-        mapelPerKelas
+        kelas: kelasList.join(", ")
       };
-    }
-
-    function buildTeacherMapelPerKelasIndex(nip, teachersList = state.teachers) {
-      const index = {};
-      const targetNip = String(nip || "").trim();
-      (teachersList || []).forEach((rawT, idx) => {
-        const t = normalizeTeacher(rawT, idx);
-        if (targetNip && String(t.nip || "").trim() !== targetNip) return;
-        if (t.mapelPerKelas && typeof t.mapelPerKelas === "object") {
-          Object.entries(t.mapelPerKelas).forEach(([cls, mp]) => {
-            const k = normalizeKelasCode(cls);
-            const v = String(mp || "").trim();
-            if (!k || !v) return;
-            if (!index[k]) index[k] = [];
-            if (!index[k].some((x) => x.toLowerCase() === v.toLowerCase())) index[k].push(v);
-          });
-        }
-        const parts = String(t.mapel || "").split(",").map((x) => x.trim()).filter(Boolean);
-        if (parts.length === 1) {
-          parseKelasList(t.kelas).forEach((cls) => {
-            if (!index[cls]) index[cls] = [];
-            if (!index[cls].some((x) => x.toLowerCase() === parts[0].toLowerCase())) index[cls].push(parts[0]);
-          });
-        }
-      });
-      return index;
-    }
-
-    function getGuruMapelsForClass(kelas, session = state.session) {
-      const cls = normalizeKelasCode(kelas);
-      const idxMap = session?.mapelPerKelas || buildTeacherMapelPerKelasIndex(session?.id);
-      if (cls && Array.isArray(idxMap?.[cls]) && idxMap[cls].length) {
-        return idxMap[cls];
-      }
-      return String(session?.mapel || "")
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean);
-    }
-
-    function getTeacherMapelForClass(teacher, kelas) {
-      const t = normalizeTeacher(teacher);
-      const cls = normalizeKelasCode(kelas);
-      if (cls && t.mapelPerKelas?.[cls]) return t.mapelPerKelas[cls];
-      return t.mapel || "";
     }
 
     function teacherDocKey(t = {}) {
@@ -905,6 +817,7 @@
       session: null,
       selectedGuru: null,
       adminSelectedGuru: null,
+      guruTugasSelectedMapel: null,
       guruTugasSelectedKelas: null,
       guruTugasSelectedId: null,
       cloudCfg: loadCloudConfig(),
@@ -1203,7 +1116,6 @@
               if (gName) state.session.name = gName;
               if (gMapels.length) state.session.mapel = gMapels.join(", ");
               if (gKelas.size) state.session.kelasList = [...gKelas];
-              state.session.mapelPerKelas = buildTeacherMapelPerKelasIndex(state.session.id, state.teachers);
               saveJson(STORAGE_KEYS.session, state.session);
               document.getElementById("userNameDisplay").textContent = state.session.name;
               document.getElementById("userMetaDisplay").textContent = `GURU • ${state.session.mapel || ""}`;
@@ -1318,8 +1230,7 @@
           id: found.nip,
           name: getGuruName(found) || found.nip,
           mapel: mapelList.join(", "),
-          kelasList: [...kelasSet],
-          mapelPerKelas: buildTeacherMapelPerKelasIndex(found.nip, state.teachers)
+          kelasList: [...kelasSet]
         };
       } else {
         const found = state.students.find((s) => String(s.nisn).trim() === id);
@@ -1351,9 +1262,6 @@
       const s = state.session;
       if (!s) return;
       if (s.role === "siswa") s.kelas = normalizeKelasCode(s.kelas);
-      if (s.role === "guru" && !s.mapelPerKelas) {
-        s.mapelPerKelas = buildTeacherMapelPerKelasIndex(s.id, state.teachers);
-      }
 
       document.getElementById("loginScreen").classList.add("hidden");
       document.getElementById("appScreen").classList.remove("hidden");
@@ -1382,7 +1290,7 @@
       if (s.role === "siswa") {
         banner.innerHTML = `<span><strong>Mode Siswa:</strong> Klik nama guru di bawah untuk langsung membuka pertemuan KBM. Kelas Anda: <strong>${escapeHtml(s.kelas)}</strong>.</span>`;
       } else if (s.role === "guru") {
-        banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola pertemuan (otomatis menyeleksi mapel per kelas), unggah video bebas iklan ke Appwrite Storage, terbitkan tugas, revisi nilai (0–100), dan ekspor rekap Excel.</span>`;
+        banner.innerHTML = `<span><strong>Mode Guru:</strong> Kelola pertemuan, unggah video bebas iklan ke Appwrite Storage, terbitkan tugas, revisi nilai (0–100), dan ekspor rekap Excel.</span>`;
       } else {
         const gCount = getGroupedTeachersForAdmin().length;
         const sCount = (state.students || []).length;
@@ -1391,7 +1299,6 @@
 
       switchTab("pertemuan");
       populateClassSelects();
-      syncTugasMapelByKelas();
       syncFromCloud(false);
     }
 
@@ -1408,8 +1315,7 @@
             nip,
             name,
             mapels: new Set(),
-            kelasSet: new Set(),
-            mapelPerKelas: {}
+            kelasSet: new Set()
           });
         }
         const entry = map.get(key);
@@ -1417,9 +1323,6 @@
           String(t.mapel).split(",").map((x) => x.trim()).filter(Boolean).forEach((mp) => entry.mapels.add(mp));
         }
         parseKelasList(t.kelas).forEach((c) => entry.kelasSet.add(c));
-        Object.entries(t.mapelPerKelas || {}).forEach(([cls, mp]) => {
-          if (cls && mp) entry.mapelPerKelas[cls] = mp;
-        });
       });
       return [...map.values()].map((g) => ({
         ...g,
@@ -1491,6 +1394,7 @@
         return;
       }
 
+      // Belum memilih guru -> tampilkan tombol Data Guru & Siswa di halaman utama admin
       document.getElementById("navAdminMaster")?.classList.remove("hidden");
       backBtn.classList.add("hidden");
       searchInput.classList.remove("hidden");
@@ -1608,56 +1512,50 @@
 
       const seen = new Set();
       const uniqueTeachers = teachersForClass.filter((t) => {
-        const mapelForClass = getTeacherMapelForClass(t, siswaKelas);
-        const key = `${String(t.nip || "").trim()}::${String(mapelForClass || "").trim().toLowerCase()}`;
+        const key = `${String(t.nip || "").trim()}::${String(t.mapel || "").trim().toLowerCase()}`;
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
       });
 
       const activeKey = state.selectedGuru
-        ? `${state.selectedGuru.nip}::${String(state.selectedGuru._activeMapel || state.selectedGuru.mapel || "").toLowerCase()}`
+        ? `${state.selectedGuru.nip}::${state.selectedGuru.mapel || ""}`
         : "";
 
       chipsEl.innerHTML = uniqueTeachers.map((t) => {
         const guruName = getGuruName(t) || `Guru (${t.nip || "NIP"})`;
-        const mapelForClass = getTeacherMapelForClass(t, siswaKelas) || "Mapel";
-        const key = `${t.nip}::${String(mapelForClass).toLowerCase()}`;
+        const key = `${t.nip}::${t.mapel || ""}`;
         const isActive = activeKey === key;
         return `
-          <button type="button" onclick="selectGuruForKbm('${escapeHtml(t.nip)}','${escapeHtml(mapelForClass)}')"
+          <button type="button" onclick="selectGuruForKbm('${escapeHtml(t.nip)}','${escapeHtml(t.mapel || "")}')"
             class="w-full h-full px-2.5 py-2 rounded-xl border text-left transition flex flex-col justify-center min-w-0 ${isActive
               ? "bg-blue-900 text-white border-blue-900 shadow-sm"
               : "bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-300 hover:border-blue-400"}">
             <div class="text-[11px] sm:text-xs font-bold leading-snug line-clamp-2 break-words">${escapeHtml(guruName)}</div>
-            <div class="text-[10px] sm:text-[11px] leading-tight mt-0.5 truncate ${isActive ? "text-sky-200" : "text-slate-500"}">${escapeHtml(mapelForClass)}</div>
+            <div class="text-[10px] sm:text-[11px] leading-tight mt-0.5 truncate ${isActive ? "text-sky-200" : "text-slate-500"}">${escapeHtml(t.mapel || "Mapel")}</div>
           </button>
         `;
       }).join("");
     }
 
     function selectGuruForKbm(nip, mapel = "") {
-      const siswaKelas = normalizeKelasCode(state.session?.kelas || "");
-      const guru = (state.teachers || []).find((t) => {
-        if (String(t.nip) !== String(nip)) return false;
-        const mpClass = getTeacherMapelForClass(t, siswaKelas);
-        return !mapel || String(mpClass || t.mapel || "").toLowerCase() === String(mapel).toLowerCase();
-      });
+      const guru = (state.teachers || []).find(
+        (t) => String(t.nip) === String(nip) && (!mapel || String(t.mapel || "") === String(mapel))
+      );
       if (!guru) return;
-
-      const resolvedMapel = (mapel || getTeacherMapelForClass(guru, siswaKelas) || guru.mapel || "").trim();
-      state.selectedGuru = { ...guru, _activeMapel: resolvedMapel };
+      state.selectedGuru = guru;
 
       switchTab("pertemuan");
       const mSel = document.getElementById("filterPertemuanMapel");
-      if (resolvedMapel) {
-        const matched = [...mSel.options].find((o) => o.value.toLowerCase() === resolvedMapel.toLowerCase());
+      const targetMapel = (guru.mapel || "").trim();
+      if (targetMapel) {
+        const matched = [...mSel.options].find((o) => o.value.toLowerCase() === targetMapel.toLowerCase());
         if (!matched) {
           const opt = document.createElement("option");
-          opt.value = resolvedMapel;
-          opt.textContent = resolvedMapel;
+          opt.value = targetMapel;
+          opt.textContent = targetMapel;
           mSel.appendChild(opt);
-          mSel.value = resolvedMapel;
+          mSel.value = targetMapel;
         } else {
           mSel.value = matched.value;
         }
@@ -1666,7 +1564,7 @@
       renderSiswaGuruChips();
       renderPertemuan();
       document.getElementById("tab-pertemuan")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      showToast(`Pertemuan KBM: ${getGuruName(guru) || guru.nip} (${resolvedMapel || "Mapel"})`, "success");
+      showToast(`Pertemuan KBM: ${getGuruName(guru) || guru.nip} (${guru.mapel || "Mapel"})`, "success");
     }
 
     function clearGuruSelection() {
@@ -1677,28 +1575,11 @@
       renderPertemuan();
     }
 
-    function onKelasFilterChange() {
-      const s = state.session;
-      const kVal = document.getElementById("filterPertemuanKelas").value;
-      if (s?.role === "guru" && kVal && kVal !== "ALL") {
-        const mapelsForKelas = getGuruMapelsForClass(kVal, s);
-        const mSel = document.getElementById("filterPertemuanMapel");
-        if (mapelsForKelas.length === 1) {
-          const target = mapelsForKelas[0];
-          const matched = [...mSel.options].find((o) => o.value.toLowerCase() === target.toLowerCase());
-          if (matched) mSel.value = matched.value;
-        }
-      }
-      renderPertemuan();
-    }
-
     function onMapelFilterChange() {
       if (state.selectedGuru) {
         const currentM = document.getElementById("filterPertemuanMapel").value;
-        const activeMp = state.selectedGuru._activeMapel || state.selectedGuru.mapel || "";
-        if (currentM !== "ALL" && currentM.toLowerCase() !== String(activeMp).toLowerCase()) {
-          state.selectedGuru = null;
-        }
+        if (currentM !== state.selectedGuru.mapel) state.selectedGuru = null;
+      state.adminSelectedGuru = null;
         renderSiswaGuruChips();
       }
       renderPertemuan();
@@ -1711,7 +1592,7 @@
       const tugasK = document.getElementById("tugasKelas");
 
       let classes = ALL_CLASSES;
-      if (s.role === "guru" && s.kelasList?.length) classes = [...s.kelasList].sort(compareKelasCode);
+      if (s.role === "guru" && s.kelasList?.length) classes = s.kelasList;
       if (s.role === "siswa") classes = [normalizeKelasCode(s.kelas)];
 
       filterP.innerHTML = (s.role === "siswa" ? "" : `<option value="ALL">Semua Kelas</option>`) +
@@ -1723,32 +1604,6 @@
       if (s.role === "siswa") {
         filterP.value = normalizeKelasCode(s.kelas);
         filterT.value = normalizeKelasCode(s.kelas);
-      }
-    }
-
-    function syncTugasMapelByKelas() {
-      const s = state.session;
-      const tugasMapelEl = document.getElementById("tugasMapel");
-      const tugasKelasEl = document.getElementById("tugasKelas");
-      if (!tugasMapelEl || !tugasKelasEl) return;
-
-      if (s?.role === "guru") {
-        const cls = normalizeKelasCode(tugasKelasEl.value);
-        const mapels = getGuruMapelsForClass(cls, s);
-        const dl = document.getElementById("tugasMapelList");
-        if (dl) {
-          dl.innerHTML = mapels.map((mp) => `<option value="${escapeHtml(mp)}"></option>`).join("");
-        }
-        if (mapels.length) {
-          const cur = tugasMapelEl.value.trim().toLowerCase();
-          if (!cur || !mapels.some((m) => m.toLowerCase() === cur)) {
-            tugasMapelEl.value = mapels[0];
-          }
-        }
-      } else if (s?.role === "admin" && state.adminSelectedGuru) {
-        const cls = normalizeKelasCode(tugasKelasEl.value);
-        const mp = state.adminSelectedGuru.mapelPerKelas?.[cls] || state.adminSelectedGuru.mapelList?.[0] || "";
-        if (mp && !tugasMapelEl.value.trim()) tugasMapelEl.value = mp;
       }
     }
 
@@ -1825,19 +1680,18 @@
 
       const normalizedMeetings = (state.meetings || []).map(normalizeMeeting);
       const guruMapels = s?.role === "guru"
-        ? (kFilter !== "ALL"
-            ? getGuruMapelsForClass(kFilter, s)
-            : String(s.mapel || "").split(",").map((x) => x.trim()).filter(Boolean))
+        ? String(s.mapel || "")
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean)
         : [];
-      const guruAllMapelsLower = s?.role === "guru"
-        ? String(s.mapel || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)
-        : [];
+      const guruMapelLower = guruMapels.map((x) => x.toLowerCase());
       const sessNip = String(s?.nip || s?.id || "").trim();
       const sessName = String(s?.nama || s?.name || "").trim().toLowerCase();
 
       const mapelSet = new Set(
         s?.role === "guru"
-          ? [...new Set([...guruMapels, ...String(s.mapel || "").split(",").map((x) => x.trim()).filter(Boolean)])]
+          ? guruMapels
           : [
               ...normalizedMeetings
                 .filter((m) => {
@@ -1846,54 +1700,51 @@
                   return !m.kelasList.length || m.kelasList.includes(normalizeKelasCode(s.kelas));
                 })
                 .map((m) => m.mapel)
-                .filter(Boolean)
+                .filter(Boolean),
+              ...guruMapels
             ]
       );
       const mSel = document.getElementById("filterPertemuanMapel");
       const prevM = mSel.value;
       mSel.innerHTML = `<option value="ALL">Semua Mapel</option>` +
         [...mapelSet].map((mp) => `<option value="${escapeHtml(mp)}">${escapeHtml(mp)}</option>`).join("");
-      if ([...mapelSet].some((mp) => mp.toLowerCase() === prevM.toLowerCase())) {
-        const foundOpt = [...mSel.options].find((o) => o.value.toLowerCase() === prevM.toLowerCase());
-        mSel.value = foundOpt ? foundOpt.value : "ALL";
-      } else {
-        mSel.value = "ALL";
-      }
+      if ([...mapelSet].includes(prevM)) mSel.value = prevM;
+      else mSel.value = "ALL";
 
       let list = normalizedMeetings.filter((m) => {
-        const kList = m.kelasList;
-        if (s.role === "siswa") {
-          if (!m.visible) return false;
-          if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
+      const kList = m.kelasList;
+      if (s.role === "siswa") {
+        if (!m.visible) return false;
+        if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
+      }
+      if (s.role === "guru") {
+        const mMapel = String(m.mapel || "").trim().toLowerCase();
+        const mNip = String(m.nip || m.guruNip || "").trim();
+        const mGuru = String(m.guru || m.guruNama || "").trim().toLowerCase();
+        const hasOwner = Boolean(mNip || mGuru);
+        const sameGuru =
+          (sessNip && mNip && sessNip === mNip) ||
+          (sessName && mGuru && sessName === mGuru);
+        if (hasOwner) {
+          if (!sameGuru) return false;
+        } else if (guruMapelLower.length && !guruMapelLower.includes(mMapel)) {
+          return false;
         }
-        if (s.role === "guru") {
-          const mMapel = String(m.mapel || "").trim().toLowerCase();
-          const mNip = String(m.nip || m.guruNip || "").trim();
-          const mGuru = String(m.guru || m.guruNama || "").trim().toLowerCase();
-          const hasOwner = Boolean(mNip || mGuru);
-          const sameGuru =
-            (sessNip && mNip && sessNip === mNip) ||
-            (sessName && mGuru && sessName === mGuru);
-          if (hasOwner) {
-            if (!sameGuru) return false;
-          } else if (guruAllMapelsLower.length && !guruAllMapelsLower.includes(mMapel)) {
-            return false;
-          }
-          if (s.kelasList?.length && kList.length && !kList.some((c) => s.kelasList.includes(c))) {
-            return false;
-          }
+        if (s.kelasList?.length && kList.length && !kList.some((c) => s.kelasList.includes(c))) {
+          return false;
         }
-        if (s.role === "admin" && state.adminSelectedGuru) {
-          if (!matchesGuruRecord(m, state.adminSelectedGuru)) return false;
-        }
-        if (kFilter !== "ALL" && kList.length && !kList.includes(normalizeKelasCode(kFilter))) return false;
-        if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
-        if (q) {
-          const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
+      }
+      if (s.role === "admin" && state.adminSelectedGuru) {
+        if (!matchesGuruRecord(m, state.adminSelectedGuru)) return false;
+      }
+      if (kFilter !== "ALL" && kList.length && !kList.includes(normalizeKelasCode(kFilter))) return false;
+      if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
+      if (q) {
+        const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
 
       const extractNum = (txt = "") => {
         const match = String(txt).match(/(\d+)/);
@@ -2225,116 +2076,92 @@
     }
 
     function openPertemuanModal(id = null) {
-      const checklist = document.getElementById("pKelasChecklist");
-      const allowed = state.session?.role === "guru" && state.session.kelasList?.length
-        ? [...state.session.kelasList].sort(compareKelasCode)
-        : ALL_CLASSES;
+  const checklist = document.getElementById("pKelasChecklist");
+  const allowed = state.session?.role === "guru" && state.session.kelasList?.length
+    ? state.session.kelasList
+    : ALL_CLASSES;
 
-      const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
-      const checkedSet = new Set(existing?.kelasList || []);
+  const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
+  const checkedSet = new Set(existing?.kelasList || []);
 
-      checklist.innerHTML = allowed.map((c) => `
-        <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
-          <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${checkedSet.has(c) ? "checked" : ""} />
-          ${escapeHtml(c)}
-        </label>
-      `).join("");
+  checklist.innerHTML = allowed.map((c) => `
+    <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
+      <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${checkedSet.has(c) ? "checked" : ""} />
+      ${escapeHtml(c)}
+    </label>
+  `).join("");
 
-      const getCheckedClasses = () => [...document.querySelectorAll(".p-kelas-cb:checked")].map((cb) => normalizeKelasCode(cb.value));
-      const getCandidateMapels = () => {
-        const checked = getCheckedClasses();
-        if (state.session?.role === "guru") {
-          const set = new Set();
-          checked.forEach((cls) => getGuruMapelsForClass(cls, state.session).forEach((mp) => set.add(mp)));
-          if (!set.size) {
-            String(state.session.mapel || "").split(",").map((x) => x.trim()).filter(Boolean).forEach((mp) => set.add(mp));
-          }
-          return [...set];
-        }
-        if (state.session?.role === "admin" && state.adminSelectedGuru) {
-          const g = state.adminSelectedGuru;
-          const set = new Set();
-          checked.forEach((cls) => {
-            if (g.mapelPerKelas?.[cls]) set.add(g.mapelPerKelas[cls]);
-          });
-          if (!set.size) (g.mapelList || []).forEach((mp) => set.add(mp));
-          return [...set];
-        }
-        return [];
-      };
+  const guruMapels = String(state.session?.mapel || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
 
-      const initialMapels = getCandidateMapels();
-      document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
-      document.getElementById("pId").value = existing?.id || "";
-      document.getElementById("pMapel").value = existing?.mapel || initialMapels[0] || "IPA";
-      document.getElementById("pJudul").value = existing?.judul || "";
-      document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
-      document.getElementById("pHari").value = existing?.hari || "Senin";
-      document.getElementById("pVisible").checked = existing ? existing.visible !== false : true;
-      document.getElementById("pKomentar").value = existing?.komentar || "";
+  document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
+  document.getElementById("pId").value = existing?.id || "";
+  const adminGMapel = state.session?.role === "admin" ? state.adminSelectedGuru?.mapelList?.[0] : "";
+  document.getElementById("pMapel").value = existing?.mapel || guruMapels[0] || adminGMapel || "IPA";
+  document.getElementById("pJudul").value = existing?.judul || "";
+  document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
+  document.getElementById("pHari").value = existing?.hari || "Senin";
+  document.getElementById("pVisible").checked = existing ? existing.visible !== false : true;
+  document.getElementById("pKomentar").value = existing?.komentar || "";
 
-      const pMapelEl = document.getElementById("pMapel");
-      let dl = document.getElementById("guruMapelDatalist");
-      if (!dl) {
-        dl = document.createElement("datalist");
-        dl.id = "guruMapelDatalist";
-        pMapelEl.parentNode.appendChild(dl);
-      }
-      let chipBox = document.getElementById("guruMapelChips");
-      if (!chipBox) {
-        chipBox = document.createElement("div");
-        chipBox.id = "guruMapelChips";
-        chipBox.className = "flex flex-wrap gap-1.5 mt-1.5";
-        pMapelEl.parentNode.appendChild(chipBox);
-      }
-
-      const syncMapelUiFromChecklist = (autoSelectIfNeeded = false) => {
-        const candidates = getCandidateMapels();
-        dl.innerHTML = candidates.map((mp) => `<option value="${escapeHtml(mp)}"></option>`).join("");
-        pMapelEl.setAttribute("list", "guruMapelDatalist");
-
-        if (autoSelectIfNeeded && candidates.length) {
-          const cur = pMapelEl.value.trim().toLowerCase();
-          if (!cur || !candidates.some((c) => c.toLowerCase() === cur)) {
-            pMapelEl.value = candidates[0];
-          }
-        }
-
-        if (!candidates.length) {
-          chipBox.innerHTML = "";
-          return;
-        }
-        const currentVal = pMapelEl.value.trim().toLowerCase();
-        chipBox.innerHTML = candidates.map((mp) => {
-          const active = currentVal === mp.toLowerCase();
-          return `<button type="button" data-mapel="${escapeHtml(mp)}"
-            class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
-              active
-                ? "bg-blue-900 text-white border-blue-900"
-                : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-blue-50"
-            }">${escapeHtml(mp)}</button>`;
-        }).join("");
-
-        chipBox.querySelectorAll("button[data-mapel]").forEach((btn) => {
-          btn.onclick = () => {
-            pMapelEl.value = btn.getAttribute("data-mapel") || "";
-            syncMapelUiFromChecklist(false);
-          };
-        });
-      };
-
-      checklist.querySelectorAll(".p-kelas-cb").forEach((cb) => {
-        cb.addEventListener("change", () => syncMapelUiFromChecklist(true));
-      });
-      pMapelEl.oninput = () => syncMapelUiFromChecklist(false);
-      syncMapelUiFromChecklist(!existing?.mapel);
-
-      const resBox = document.getElementById("pResourcesList");
-      if (resBox) resBox.innerHTML = "";
-      renderPertemuanResourcesEditor(existing?.resources || []);
-
-      document.getElementById("pertemuanModal").classList.remove("hidden");
+  const pMapelEl = document.getElementById("pMapel");
+  if (pMapelEl) {
+    let dl = document.getElementById("guruMapelDatalist");
+    if (!dl) {
+      dl = document.createElement("datalist");
+      dl.id = "guruMapelDatalist";
+      pMapelEl.parentNode.appendChild(dl);
     }
+    dl.innerHTML = guruMapels.map((mp) => `<option value="${escapeHtml(mp)}"></option>`).join("");
+    pMapelEl.setAttribute("list", "guruMapelDatalist");
+
+    let chipBox = document.getElementById("guruMapelChips");
+    if (!chipBox) {
+      chipBox = document.createElement("div");
+      chipBox.id = "guruMapelChips";
+      chipBox.className = "flex flex-wrap gap-1.5 mt-1.5";
+      pMapelEl.parentNode.appendChild(chipBox);
+    }
+
+    const renderChips = () => {
+      if (state.session?.role !== "guru" || guruMapels.length <= 1) {
+        chipBox.innerHTML = "";
+        return;
+      }
+      const currentVal = pMapelEl.value.trim().toLowerCase();
+      chipBox.innerHTML = guruMapels.map((mp) => {
+        const active = currentVal === mp.toLowerCase();
+        return `<button type="button" data-mapel="${escapeHtml(mp)}"
+          class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
+            active
+              ? "bg-blue-900 text-white border-blue-900"
+              : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-blue-50"
+          }">${escapeHtml(mp)}</button>`;
+      }).join("");
+
+      chipBox.querySelectorAll("button[data-mapel]").forEach((btn) => {
+        btn.onclick = () => {
+          pMapelEl.value = btn.getAttribute("data-mapel") || "";
+          renderChips();
+          pMapelEl.dispatchEvent(new Event("change"));
+        };
+      });
+    };
+
+    renderChips();
+    pMapelEl.oninput = renderChips;
+  }
+
+  const resBox = document.getElementById("pResourcesList");
+  if (resBox) resBox.innerHTML = "";
+  if (typeof renderPertemuanResourcesEditor === "function") {
+    renderPertemuanResourcesEditor(existing?.resources || []);
+  }
+
+  document.getElementById("pertemuanModal").classList.remove("hidden");
+}
 
     function closePertemuanModal() {
       document.getElementById("pertemuanModal").classList.add("hidden");
@@ -2342,7 +2169,6 @@
 
     function toggleAllTargetClasses(val) {
       document.querySelectorAll(".p-kelas-cb").forEach((cb) => { cb.checked = val; });
-      document.querySelector(".p-kelas-cb")?.dispatchEvent(new Event("change"));
     }
 
     function syncHariFromTanggal() {
@@ -2517,9 +2343,9 @@
       const judulEl = document.getElementById("tugasJudul");
       const kelasEl = document.getElementById("tugasKelas");
 
-      if (kelasEl && t.kelas) kelasEl.value = normalizeKelasCode(t.kelas);
       if (mapelEl) mapelEl.value = t.mapel || "";
       if (judulEl) judulEl.value = t.judul || "";
+      if (kelasEl && t.kelas) kelasEl.value = normalizeKelasCode(t.kelas);
 
       const form = document.getElementById("tugasForm");
       const btn = form?.querySelector('button[type="submit"]');
@@ -2601,10 +2427,9 @@
     async function addTugas(e) {
       e.preventDefault();
       const s = state.session;
-      const kelasVal = normalizeKelasCode(document.getElementById("tugasKelas").value);
-      const classMapels = s?.role === "guru" ? getGuruMapelsForClass(kelasVal, s) : [];
-      const mapelVal = document.getElementById("tugasMapel").value.trim() || classMapels[0] || "IPA";
+      const mapelVal = document.getElementById("tugasMapel").value.trim() || "IPA";
       const judulVal = document.getElementById("tugasJudul").value.trim();
+      const kelasVal = normalizeKelasCode(document.getElementById("tugasKelas").value);
       if (!judulVal) return;
 
       if (editingTugasId) {
@@ -2660,16 +2485,24 @@
       return [];
     }
 
-    function selectGuruTugasClass(kelas) {
+    function selectGuruTugasMapel(mapel) {
+      state.guruTugasSelectedMapel = String(mapel || "").trim();
+      state.guruTugasSelectedKelas = null;
+      state.guruTugasSelectedId = null;
+      renderTugas();
+    }
+
+    function backToGuruTugasMapels() {
+      state.guruTugasSelectedMapel = null;
+      state.guruTugasSelectedKelas = null;
+      state.guruTugasSelectedId = null;
+      renderTugas();
+    }
+
+    function selectGuruTugasClass(kelas, mapel = null) {
+      if (mapel !== null) state.guruTugasSelectedMapel = String(mapel || "").trim();
       state.guruTugasSelectedKelas = normalizeKelasCode(kelas);
       state.guruTugasSelectedId = null;
-      const kelasEl = document.getElementById("tugasKelas");
-      if (kelasEl) {
-        kelasEl.value = state.guruTugasSelectedKelas;
-        const classMapels = getGuruMapelsForClass(state.guruTugasSelectedKelas, state.session);
-        const mapelEl = document.getElementById("tugasMapel");
-        if (mapelEl && classMapels.length) mapelEl.value = classMapels[0];
-      }
       renderTugas();
     }
 
@@ -2692,7 +2525,6 @@
     function renderTugas() {
       const s = state.session;
       const tugasMapelInput = document.getElementById("tugasMapel");
-      const tugasKelasSelect = document.getElementById("tugasKelas");
       const tugasChipBoxId = "tugasMapelChips";
       let tugasChipBox = document.getElementById(tugasChipBoxId);
       if (tugasMapelInput) {
@@ -2702,18 +2534,19 @@
           tugasChipBox.className = "md:col-span-12 flex flex-wrap items-center gap-1.5 -mt-1";
           tugasMapelInput.parentElement?.insertBefore(tugasChipBox, tugasMapelInput.nextSibling);
         }
-        const activeKelasForForm = normalizeKelasCode(state.guruTugasSelectedKelas || tugasKelasSelect?.value || "");
-        const guruMapels = s?.role === "guru" ? getGuruMapelsForClass(activeKelasForForm, s) : [];
-        if (s?.role === "guru" && guruMapels.length) {
+        const guruMapels = s?.role === "guru"
+          ? String(s.mapel || "")
+              .split(",")
+              .map((x) => x.trim())
+              .filter(Boolean)
+          : [];
+        if (s?.role === "guru" && guruMapels.length > 1) {
           const currentVal = tugasMapelInput.value.trim().toLowerCase();
-          if (!currentVal || !guruMapels.some((m) => m.toLowerCase() === currentVal)) {
-            tugasMapelInput.value = guruMapels[0];
-          }
           tugasChipBox.innerHTML =
-            `<span class="text-[11px] text-slate-500 mr-1">Mapel kelas ${escapeHtml(activeKelasForForm || "-")}:</span>` +
+            `<span class="text-[11px] text-slate-500 mr-1">Mapel Anda:</span>` +
             guruMapels
               .map((mp) => {
-                const active = tugasMapelInput.value.trim().toLowerCase() === mp.toLowerCase();
+                const active = currentVal === mp.toLowerCase();
                 return `<button type="button" data-tugas-mapel="${escapeHtml(mp)}"
                   class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
                     active
@@ -2724,7 +2557,13 @@
               .join("");
           tugasChipBox.querySelectorAll("button[data-tugas-mapel]").forEach((btn) => {
             btn.onclick = () => {
-              tugasMapelInput.value = btn.getAttribute("data-tugas-mapel") || "";
+              const chosenMp = btn.getAttribute("data-tugas-mapel") || "";
+              tugasMapelInput.value = chosenMp;
+              if (state.session?.role === "guru") {
+                state.guruTugasSelectedMapel = chosenMp || null;
+                state.guruTugasSelectedKelas = null;
+                state.guruTugasSelectedId = null;
+              }
               renderTugas();
             };
           });
@@ -2732,7 +2571,21 @@
           tugasChipBox.innerHTML = "";
         }
       }
-
+      const tugasMapelList = document.getElementById("tugasMapelList");
+      if (tugasMapelInput && s?.role === "guru") {
+        const guruMapels = String(s.mapel || "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
+        if (tugasMapelList) {
+          tugasMapelList.innerHTML = guruMapels
+            .map((mp) => `<option value="${escapeHtml(mp)}"></option>`)
+            .join("");
+        }
+        if (guruMapels.length && (!tugasMapelInput.value || tugasMapelInput.value.trim().toUpperCase() === "IPA")) {
+          tugasMapelInput.value = guruMapels[0];
+        }
+      }
       if (s?.role === "admin") {
         const hideMaster = Boolean(state.adminSelectedGuru);
         document.getElementById("navAdminMaster")?.classList.toggle("hidden", hideMaster);
@@ -2741,6 +2594,9 @@
         }
       }
       const kFilter = document.getElementById("filterTugasKelas").value || "ALL";
+      const guruMapelsLower = s?.role === "guru"
+        ? String(s.mapel || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)
+        : [];
       const sessNipTugas = String(s?.nip || s?.id || "").trim();
       const list = state.assignments.filter((t) => {
         const tKelas = normalizeKelasCode(t.kelas);
@@ -2748,7 +2604,12 @@
         if (s.role === "guru") {
           if (s.kelasList?.length && !s.kelasList.includes(tKelas)) return false;
           const tNip = String(t.guruNip || t.nip || "").trim();
-          if (tNip && sessNipTugas && tNip !== sessNipTugas) return false;
+          const tMapel = String(t.mapel || "").trim().toLowerCase();
+          if (tNip) {
+            if (sessNipTugas && tNip !== sessNipTugas) return false;
+          } else if (guruMapelsLower.length && !guruMapelsLower.includes(tMapel)) {
+            return false;
+          }
         }
         if (s.role === "admin" && state.adminSelectedGuru) {
           if (!matchesGuruRecord(t, state.adminSelectedGuru)) return false;
@@ -2759,7 +2620,7 @@
 
       const box = document.getElementById("tugasList");
       const subEl = document.getElementById("tugasSubtitle");
-      if (!list.length && s.role !== "guru") {
+      if (!list.length) {
         if (subEl) subEl.textContent = "Mendukung Multi-Foto/Kamera HP (kompresi otomatis), Word (.doc/.docx), PPT (.ppt/.pptx), & PDF.";
         box.innerHTML = `<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada tugas.</div>`;
         return;
@@ -2891,44 +2752,143 @@
         `;
       };
 
+      // Mode Guru: Jika mengajar > 1 mapel, seleksi per Mapel -> Kelas -> Tugas; jika 1 mapel, langsung Kelas -> Tugas
       if (s.role === "guru") {
-        const classOrder = s.kelasList?.length
-          ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
-          : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode);
+        const sessNip = String(s.nip || s.id || "").trim();
+        const guruRows = (state.teachers || []).filter((t) => String(t.nip || "").trim() === sessNip);
+        const mapelList = [
+          ...new Set([
+            ...String(s.mapel || "").split(",").map((x) => x.trim()).filter(Boolean),
+            ...list.map((t) => String(t.mapel || "").trim()).filter(Boolean)
+          ])
+        ];
+        const hasMultipleMapel = mapelList.length > 1;
 
-        const grouped = classOrder.map((kelas) => {
-          const items = list.filter((t) => normalizeKelasCode(t.kelas) === kelas);
-          const uniqueSubmitters = new Set();
-          let totalSubmissions = 0;
-          let gradedSubmissions = 0;
-          items.forEach((t) => {
-            const subs = state.submissions.filter((sub) => matchTugas(sub, t));
-            totalSubmissions += subs.length;
-            subs.forEach((sub) => {
-              if (sub.siswaNisn) uniqueSubmitters.add(String(sub.siswaNisn).trim());
-              if (Number.isFinite(Number(sub.nilai))) gradedSubmissions++;
+        const getClassesForMapel = (mp) => {
+          const mpLower = String(mp || "").trim().toLowerCase();
+          const fromTeachers = guruRows
+            .filter((t) => !mpLower || String(t.mapel || "").trim().toLowerCase() === mpLower)
+            .flatMap((t) => parseKelasList(t.kelas));
+          const fromAssignments = list
+            .filter((t) => !mpLower || String(t.mapel || "").trim().toLowerCase() === mpLower)
+            .map((t) => normalizeKelasCode(t.kelas));
+          const merged = [...new Set([...fromTeachers, ...fromAssignments].filter(Boolean))];
+          if (merged.length) return merged.sort(compareKelasCode);
+          return s.kelasList?.length
+            ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
+            : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode);
+        };
+
+        const buildClassGroups = (mpFilter = null) => {
+          const mpLower = mpFilter ? String(mpFilter).trim().toLowerCase() : null;
+          const classOrder = mpFilter ? getClassesForMapel(mpFilter) : (
+            s.kelasList?.length
+              ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
+              : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode)
+          );
+
+          return classOrder.map((kelas) => {
+            const items = list.filter((t) => {
+              if (normalizeKelasCode(t.kelas) !== kelas) return false;
+              if (mpLower && String(t.mapel || "").trim().toLowerCase() !== mpLower) return false;
+              return true;
             });
+            const uniqueSubmitters = new Set();
+            let totalSubmissions = 0;
+            let gradedSubmissions = 0;
+            items.forEach((t) => {
+              const subs = state.submissions.filter((sub) => matchTugas(sub, t));
+              totalSubmissions += subs.length;
+              subs.forEach((sub) => {
+                if (sub.siswaNisn) uniqueSubmitters.add(String(sub.siswaNisn).trim());
+                if (Number.isFinite(Number(sub.nilai))) gradedSubmissions++;
+              });
+            });
+            const rosterCount = (state.students || []).filter((st) => normalizeKelasCode(st.kelas) === kelas).length;
+            return {
+              kelas,
+              mapel: mpFilter || "",
+              items,
+              totalSubmissions,
+              uniqueSubmittersCount: uniqueSubmitters.size,
+              gradedSubmissions,
+              rosterCount
+            };
           });
-          const rosterCount = (state.students || []).filter((st) => normalizeKelasCode(st.kelas) === kelas).length;
-          const mapelsForKelas = getGuruMapelsForClass(kelas, s);
-          return {
-            kelas,
-            mapelsForKelas,
-            items,
-            totalSubmissions,
-            uniqueSubmittersCount: uniqueSubmitters.size,
-            gradedSubmissions,
-            rosterCount
-          };
-        });
+        };
+
+        const activeMapel = hasMultipleMapel
+          ? (state.guruTugasSelectedMapel && mapelList.some((m) => m.toLowerCase() === state.guruTugasSelectedMapel.toLowerCase())
+              ? mapelList.find((m) => m.toLowerCase() === state.guruTugasSelectedMapel.toLowerCase())
+              : null)
+          : (mapelList[0] || null);
+
+        if (hasMultipleMapel && !activeMapel) {
+          if (subEl) subEl.textContent = "Anda mengajar lebih dari 1 mapel. Pilih kartu mapel terlebih dahulu untuk menyeleksi kartu tugas per kelas.";
+          const mapelCards = mapelList.map((mp) => {
+            const mpLower = mp.toLowerCase();
+            const mpAssignments = list.filter((t) => String(t.mapel || "").trim().toLowerCase() === mpLower);
+            const mpClasses = getClassesForMapel(mp);
+            const uniqueSubmitters = new Set();
+            let gradedSubmissions = 0;
+            mpAssignments.forEach((t) => {
+              state.submissions.filter((sub) => matchTugas(sub, t)).forEach((sub) => {
+                if (sub.siswaNisn) uniqueSubmitters.add(`${mpLower}::${String(sub.siswaNisn).trim()}`);
+                if (Number.isFinite(Number(sub.nilai))) gradedSubmissions++;
+              });
+            });
+            return `
+              <div role="button" tabindex="0" onclick="selectGuruTugasMapel('${escapeHtml(mp)}')"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectGuruTugasMapel('${escapeHtml(mp)}');}"
+                class="cursor-pointer rounded-2xl border border-slate-200 hover:border-blue-700 bg-gradient-to-br from-white to-slate-50 hover:to-blue-50/60 p-4 shadow-xs transition flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-[11px] font-bold uppercase tracking-wider text-indigo-700">Kartu Mapel</div>
+                    <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">${escapeHtml(mp)}</h3>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-lg bg-blue-900 text-white text-xs font-bold">${mpAssignments.length} Tugas</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <div class="rounded-xl bg-blue-50 border border-blue-200 p-2.5">
+                    <div class="text-[10px] font-semibold text-blue-800 uppercase">Kelas Diampu</div>
+                    <div class="text-sm font-extrabold text-blue-950 mt-0.5">${mpClasses.length} Kelas</div>
+                  </div>
+                  <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5">
+                    <div class="text-[10px] font-semibold text-emerald-800 uppercase">Mengumpulkan</div>
+                    <div class="text-sm font-extrabold text-emerald-950 mt-0.5">${uniqueSubmitters.size} siswa (${gradedSubmissions} dinilai)</div>
+                  </div>
+                </div>
+                <div class="text-xs font-semibold text-blue-900 flex items-center justify-between pt-1 border-t border-slate-200/80">
+                  <span>Klik untuk pilih kelas mapel ${escapeHtml(mp)}</span>
+                  <span>→</span>
+                </div>
+              </div>
+            `;
+          }).join("");
+          box.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">${mapelCards}</div>`;
+          return;
+        }
+
+        const grouped = buildClassGroups(hasMultipleMapel ? activeMapel : null);
 
         const selectedKelas = state.guruTugasSelectedKelas && grouped.some((g) => g.kelas === state.guruTugasSelectedKelas)
           ? state.guruTugasSelectedKelas
           : null;
 
         if (!selectedKelas) {
-          if (subEl) subEl.textContent = "Pilih kartu kelas di bawah untuk memantau jumlah pengumpulan dan membuka tugas siswa.";
+          const mapelPrefix = hasMultipleMapel && activeMapel ? `Mapel ${activeMapel} • ` : "";
+          if (subEl) subEl.textContent = `${mapelPrefix}Pilih kartu kelas di bawah untuk memantau jumlah pengumpulan dan membuka tugas siswa.`;
+          const backMapelBtn = hasMultipleMapel
+            ? `<div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                <button type="button" onclick="backToGuruTugasMapels()"
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">
+                  ← Ganti Mapel
+                </button>
+                <span class="text-xs font-bold text-blue-900">Mapel Aktif: ${escapeHtml(activeMapel)}</span>
+              </div>`
+            : "";
           box.innerHTML = `
+            ${backMapelBtn}
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               ${grouped.map((g) => `
                 <div role="button" tabindex="0" onclick="selectGuruTugasClass('${escapeHtml(g.kelas)}')"
@@ -2936,9 +2896,7 @@
                   class="cursor-pointer rounded-2xl border border-slate-200 hover:border-blue-700 bg-gradient-to-br from-white to-slate-50 hover:to-blue-50/60 p-4 shadow-xs transition flex flex-col justify-between gap-3">
                   <div class="flex items-start justify-between gap-2">
                     <div>
-                      <div class="text-[11px] font-bold uppercase tracking-wider text-blue-700">
-                        ${escapeHtml(g.mapelsForKelas.join(", ") || "Kartu Tugas Kelas")}
-                      </div>
+                      <div class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Kartu Tugas Kelas${hasMultipleMapel && activeMapel ? ` • ${escapeHtml(activeMapel)}` : ""}</div>
                       <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">Kelas ${escapeHtml(g.kelas)}</h3>
                     </div>
                     <span class="px-2.5 py-1 rounded-lg bg-blue-900 text-white text-xs font-bold">${g.items.length} Tugas</span>
@@ -2973,11 +2931,20 @@
           ? activeGroup?.items.find((t) => String(t.id) === String(state.guruTugasSelectedId))
           : null;
 
+        const mapelTag = hasMultipleMapel && activeMapel ? ` • Mapel ${escapeHtml(activeMapel)}` : "";
+        const backToMapelNav = hasMultipleMapel
+          ? `<button type="button" onclick="backToGuruTugasMapels()"
+              class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-semibold">
+              ← Mapel (${escapeHtml(activeMapel)})
+            </button>`
+          : "";
+
         if (selectedTugas) {
-          if (subEl) subEl.textContent = `Kelas ${selectedKelas} (${activeGroup.mapelsForKelas.join(", ") || "Mapel"}) • Detail pengumpulan tugas siswa.`;
+          if (subEl) subEl.textContent = `Kelas ${selectedKelas}${hasMultipleMapel && activeMapel ? ` • Mapel ${activeMapel}` : ""} • Detail pengumpulan tugas siswa.`;
           box.innerHTML = `
             <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
               <div class="flex flex-wrap items-center gap-2">
+                ${backToMapelNav}
                 <button type="button" onclick="backToGuruTugasClasses()"
                   class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">
                   ← Semua Kelas
@@ -2987,27 +2954,30 @@
                   ← Daftar Tugas Kelas ${escapeHtml(selectedKelas)}
                 </button>
               </div>
-              <span class="text-xs font-semibold text-slate-600">Kelas ${escapeHtml(selectedKelas)}</span>
+              <span class="text-xs font-semibold text-slate-600">Kelas ${escapeHtml(selectedKelas)}${mapelTag}</span>
             </div>
             ${renderTugasCard(selectedTugas, false)}
           `;
           return;
         }
 
-        if (subEl) subEl.textContent = `Kelas ${selectedKelas} (${activeGroup.mapelsForKelas.join(", ") || "Mapel"}) • Klik kartu tugas untuk melihat pengumpulan siswa.`;
+        if (subEl) subEl.textContent = `Kelas ${selectedKelas}${hasMultipleMapel && activeMapel ? ` • Mapel ${activeMapel}` : ""} • Klik kartu tugas untuk melihat pengumpulan siswa.`;
         box.innerHTML = `
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
-            <button type="button" onclick="backToGuruTugasClasses()"
-              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">
-              ← Kembali ke Kartu Kelas Tugas
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${backToMapelNav}
+              <button type="button" onclick="backToGuruTugasClasses()"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">
+                ← Kembali ke Kartu Kelas Tugas
+              </button>
+            </div>
             <div class="text-xs font-bold text-slate-800">
-              Kelas ${escapeHtml(selectedKelas)} • ${activeGroup.uniqueSubmittersCount}${activeGroup.rosterCount ? `/${activeGroup.rosterCount}` : ""} Siswa Mengumpulkan
+              Kelas ${escapeHtml(selectedKelas)}${mapelTag} • ${activeGroup.uniqueSubmittersCount}${activeGroup.rosterCount ? `/${activeGroup.rosterCount}` : ""} Siswa Mengumpulkan
             </div>
           </div>
           ${activeGroup.items.length
             ? `<div class="space-y-3">${activeGroup.items.map((t) => renderTugasCard(t, true)).join("")}</div>`
-            : `<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada tugas untuk Kelas ${escapeHtml(selectedKelas)}.</div>`}
+            : `<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada tugas untuk Kelas ${escapeHtml(selectedKelas)}${mapelTag}.</div>`}
         `;
         return;
       }
@@ -3199,11 +3169,7 @@
               }
             }
             const errDetail = lastCloudError || "Izin koleksi submissions / ukuran payload ditolak Appwrite.";
-            alert(`Gagal menyimpan pengumpulan tugas ke server Appwrite!
-
-Penyebab: ${errDetail}
-
-Pastikan koleksi Submissions di Appwrite mengizinkan Create & Update, dan ukuran file tidak terlalu besar.`);
+            alert(`Gagal menyimpan pengumpulan tugas ke server Appwrite!\n\nPenyebab: ${errDetail}\n\nPastikan koleksi Submissions di Appwrite mengizinkan Create & Update, dan ukuran file tidak terlalu besar.`);
             showToast(`Gagal sinkron tugas ke Appwrite: ${errDetail}`, "error");
             return;
           }
@@ -3357,16 +3323,13 @@ Pastikan koleksi Submissions di Appwrite mengizinkan Create & Update, dan ukuran
       document.getElementById("adminGuruCount").textContent = `Daftar Guru Resmi (${state.teachers.length})`;
       document.getElementById("adminGuruBody").innerHTML = state.teachers.map((rawT, i) => {
         const t = normalizeTeacher(rawT, i);
-        const detailMapelKelas = Object.entries(t.mapelPerKelas || {})
-          .map(([cls, mp]) => `${cls}:${mp}`)
-          .join(", ");
         return `
           <tr>
             <td class="p-2">${escapeHtml(String(t.no || i + 1))}</td>
             <td class="p-2 font-medium">${escapeHtml(t.name || "-")}</td>
             <td class="p-2">${escapeHtml(t.nip)}</td>
             <td class="p-2">${escapeHtml(t.mapel)}</td>
-            <td class="p-2">${escapeHtml(detailMapelKelas || t.kelas)}</td>
+            <td class="p-2">${escapeHtml(t.kelas)}</td>
           </tr>
         `;
       }).join("");
@@ -3384,8 +3347,8 @@ Pastikan koleksi Submissions di Appwrite mengizinkan Create & Update, dan ukuran
 
     function downloadGuruTemplate() {
       const ws = XLSX.utils.aoa_to_sheet([
-        ["NO", "NAMA GURU", "NIP / NUPTK", "MATA PELAJARAN", "MENGAJAR KELAS", "MAPEL PER KELAS"],
-        [1, "Sentot Hardiono, S.Pd", "197012152000121001", "IPA, IPS, Prakarya", "7.1-7.3, 8.1-8.3, 9.1-9.3", "7.1-7.3: IPA; 8.1-8.3: IPS; 9.1-9.3: Prakarya"]
+        ["NO", "NAMA GURU", "NIP / NUPTK", "MATA PELAJARAN", "MENGAJAR KELAS"],
+        [1, "Sentot Hardiono, S.Pd", "197012152000121001", "IPA", "9.1, 9.2, 9.3"]
       ]);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Guru");
@@ -3435,50 +3398,34 @@ Pastikan koleksi Submissions di Appwrite mengizinkan Create & Update, dan ukuran
           return;
         }
 
-        const mapelPerKelasRaw = String(r["MAPEL PER KELAS"] ?? r.MAPEL_PER_KELAS ?? "").trim();
-        const parsedMapPerKelas = parseMapelPerKelasString(mapelPerKelasRaw);
-
         const mapelLines = String(r["MATA PELAJARAN"] ?? r.MAPEL ?? "")
-          .split(/
-?
-/)
+          .split(/\r?\n/)
           .map((s) => s.trim())
           .filter(Boolean);
 
         const kelasLines = String(r["MENGAJAR KELAS"] ?? r.KELAS ?? "")
-          .split(/
-?
-/)
+          .split(/\r?\n/)
           .map((s) => s.trim())
           .filter(Boolean);
 
         const count = Math.max(mapelLines.length, kelasLines.length, 1);
         for (let k = 0; k < count; k++) {
-          const mapel = mapelLines[k] || mapelLines[0] || Object.values(parsedMapPerKelas).join(", ");
-          const kelasRaw = kelasLines[k] || kelasLines[0] || Object.keys(parsedMapPerKelas).join(", ");
-          const kelasList = parseKelasList(kelasRaw);
+          const mapel = mapelLines[k] || mapelLines[0] || "";
+          const kelasRaw = kelasLines[k] || kelasLines[0] || "";
+          const kelas = parseKelasList(kelasRaw).join(", ");
           if (!lastName || !lastNip || !mapel) continue;
-
-          const rowMapPerKelas = { ...parsedMapPerKelas };
-          const parts = mapel.split(",").map((x) => x.trim()).filter(Boolean);
-          if (parts.length === 1 && kelasList.length) {
-            kelasList.forEach((cls) => {
-              if (!rowMapPerKelas[cls]) rowMapPerKelas[cls] = parts[0];
-            });
-          }
 
           parsed.push({
             no: lastNo || i + 1,
             name: lastName,
             nip: lastNip,
             mapel,
-            kelas: kelasList.join(", "),
-            mapelPerKelas: rowMapPerKelas
+            kelas
           });
         }
       });
 
-      state.teachers = parsed.map(normalizeTeacher);
+      state.teachers = parsed;
       saveJson(STORAGE_KEYS.teachers, state.teachers);
       renderAll();
       if (cloudReady) {
@@ -3502,10 +3449,8 @@ Pastikan koleksi Submissions di Appwrite mengizinkan Create & Update, dan ukuran
       const prevCount = state.students.length;
       const mergeMode = prevCount > 0
         ? confirm(
-            `Saat ini sudah ada ${prevCount} siswa.
-` +
-            `OK = GABUNGKAN (tambah siswa baru & perbarui NISN yang sama, siswa lama tetap aman).
-` +
+            `Saat ini sudah ada ${prevCount} siswa.\n` +
+            `OK = GABUNGKAN (tambah siswa baru & perbarui NISN yang sama, siswa lama tetap aman).\n` +
             `Batal = TIMPA SEMUA (ganti seluruh daftar siswa dengan file Excel ini).`
           )
         : false;
