@@ -974,10 +974,29 @@
       return "id" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
     }
 
+    function makeSafeDocId(rawId = "") {
+      const clean = String(rawId || "").replace(/[^a-zA-Z0-9_-]/g, "");
+      if (!clean) return docId();
+      if (clean.length <= 36) return clean;
+      let h = 0x811c9dc5;
+      for (let i = 0; i < clean.length; i++) {
+        h ^= clean.charCodeAt(i);
+        h = Math.imul(h, 0x01000193);
+      }
+      const hashStr = (h >>> 0).toString(36);
+      return `${clean.slice(0, 27)}_${hashStr}`.slice(0, 36);
+    }
+
+    let lastCloudError = "";
+
     async function upsertCloudDoc(collectionId, itemId, dataObj, retries = 3) {
-      if (!cloudReady || !appwriteDatabases) return false;
+      lastCloudError = "";
+      if (!cloudReady || !appwriteDatabases) {
+        lastCloudError = "Appwrite belum terhubung.";
+        return false;
+      }
       const cfg = state.cloudCfg;
-      const safeId = String(itemId || docId()).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 36) || docId();
+      const safeId = makeSafeDocId(itemId || docId());
       const payload = JSON.stringify({ ...dataObj, id: itemId, updatedAt: new Date().toISOString() });
       const docData = { payload };
       if (collectionId === cfg.colStudents) {
@@ -990,11 +1009,12 @@
         try {
           await appwriteDatabases.updateDocument(cfg.databaseId, collectionId, safeId, docData);
           return true;
-        } catch {
+        } catch (updErr) {
           try {
             await appwriteDatabases.createDocument(cfg.databaseId, collectionId, safeId, docData);
             return true;
           } catch (err) {
+            lastCloudError = err?.message || updErr?.message || String(err);
             if (attempt === retries) {
               console.warn("Appwrite upsert error:", safeId, err);
               return false;
@@ -2550,8 +2570,9 @@ const tugasChipBoxId = "tugasMapelChips";
       }
 
       box.innerHTML = list.map((t) => {
-        const subs = state.submissions.filter((sub) => sub.tugasId === t.id && (s.role !== "siswa" || sub.siswaNisn === s.id));
-        const mySub = state.submissions.find((sub) => sub.tugasId === t.id && sub.siswaNisn === s.id);
+        const matchTugas = (sub) => String(sub.tugasId || "").trim() === String(t.id || "").trim() || (t._docId && String(sub.tugasId || "").trim() === String(t._docId).trim());
+        const subs = state.submissions.filter((sub) => matchTugas(sub) && (s.role !== "siswa" || String(sub.siswaNisn).trim() === String(s.id).trim()));
+        const mySub = state.submissions.find((sub) => matchTugas(sub) && String(sub.siswaNisn).trim() === String(s.id).trim());
 
         const subsHtml = subs.map((sub) => {
           const atts = normalizeAttachments(sub);
@@ -2760,7 +2781,12 @@ const tugasChipBoxId = "tugasMapelChips";
         const existingIdx = state.submissions.findIndex((sub) => sub.tugasId === tugasId && sub.siswaNisn === s.id);
         const existing = existingIdx >= 0 ? state.submissions[existingIdx] : null;
 
+        if (!uploadQueue.length && !note && !existing) {
+          return showToast("Pilih minimal 1 file/foto atau isi catatan sebelum mengirim.", "error");
+        }
+
         const newAtts = [];
+        let storageFallbackCount = 0;
         for (const item of uploadQueue) {
           let url = "";
           let fileId = null;
@@ -2770,7 +2796,9 @@ const tugasChipBoxId = "tugasMapelChips";
               const uploaded = await appwriteStorage.createFile(state.cloudCfg.bucketId || "tugas_files", ID.unique(), item.file);
               fileId = uploaded.$id;
               url = `${state.cloudCfg.endpoint}/storage/buckets/${state.cloudCfg.bucketId || "tugas_files"}/files/${fileId}/view?project=${state.cloudCfg.projectId}`;
-            } catch {
+            } catch (stErr) {
+              console.warn("Storage upload gagal, fallback dataUrl:", stErr);
+              storageFallbackCount++;
               url = await fileToDataUrl(item.file);
             }
           } else {
@@ -2793,15 +2821,33 @@ const tugasChipBoxId = "tugasMapelChips";
           submittedAt: new Date().toISOString()
         };
 
+        if (cloudReady) {
+          const savedCloud = await upsertCloudDoc(state.cloudCfg.colSubmissions, subObj.id, subObj);
+          if (!savedCloud) {
+            for (const att of newAtts) {
+              if (att.fileId && appwriteStorage) {
+                try { await appwriteStorage.deleteFile(state.cloudCfg.bucketId || "tugas_files", att.fileId); } catch {}
+              }
+            }
+            const errDetail = lastCloudError || "Izin koleksi submissions / ukuran payload ditolak Appwrite.";
+            alert(`Gagal menyimpan pengumpulan tugas ke server Appwrite!\n\nPenyebab: ${errDetail}\n\nPastikan koleksi Submissions di Appwrite mengizinkan Create & Update, dan ukuran file tidak terlalu besar.`);
+            showToast(`Gagal sinkron tugas ke Appwrite: ${errDetail}`, "error");
+            return;
+          }
+        }
+
         if (existingIdx >= 0) state.submissions[existingIdx] = subObj;
         else state.submissions.unshift(subObj);
 
         saveJson(STORAGE_KEYS.submissions, state.submissions);
-        if (cloudReady) await upsertCloudDoc(state.cloudCfg.colSubmissions, subObj.id, subObj);
 
         closeUploadTugasModal();
         renderTugas();
-        showToast("Tugas berhasil dikumpulkan.", "success");
+        if (storageFallbackCount > 0) {
+          showToast("Tugas terkirim (catatan: bucket Storage gagal, file disimpan inline).", "info");
+        } else {
+          showToast("Tugas berhasil dikumpulkan & tersinkron ke guru.", "success");
+        }
       } finally {
         btn.disabled = false;
         btn.textContent = "Kirim & Kumpulkan Tugas";
