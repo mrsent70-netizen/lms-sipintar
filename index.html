@@ -819,6 +819,7 @@
       adminSelectedGuru: null,
       guruTugasSelectedKelas: null,
       guruTugasSelectedId: null,
+      guruTugasSelectedMapel: "ALL",
       cloudCfg: loadCloudConfig(),
       teachers: loadJson(STORAGE_KEYS.teachers, DEFAULT_TEACHERS).map(normalizeTeacher),
       students: loadJson(STORAGE_KEYS.students, DEFAULT_STUDENTS),
@@ -2484,6 +2485,60 @@
       return [];
     }
 
+    function getGuruMapelKelasMap(sessionOrGuru) {
+      const map = new Map();
+      const nip = String(sessionOrGuru?.nip || sessionOrGuru?.id || "").trim();
+      const name = String(sessionOrGuru?.name || sessionOrGuru?.nama || "").trim().toLowerCase();
+
+      const matches = (state.teachers || []).filter((rawT, idx) => {
+        const t = normalizeTeacher(rawT, idx);
+        const tNip = String(t.nip || "").trim();
+        const tName = getGuruName(t).toLowerCase();
+        return (nip && tNip === nip) || (name && tName === name);
+      });
+
+      matches.forEach((t) => {
+        const mp = String(t.mapel || "").trim();
+        if (!mp) return;
+        if (!map.has(mp)) map.set(mp, new Set());
+        parseKelasList(t.kelas).forEach((c) => map.get(mp).add(c));
+      });
+
+      if (!map.size && sessionOrGuru?.mapel) {
+        const fallbackKelas = parseKelasList(sessionOrGuru.kelasList || sessionOrGuru.kelas || []);
+        String(sessionOrGuru.mapel).split(",").map((x) => x.trim()).filter(Boolean).forEach((mp) => {
+          map.set(mp, new Set(fallbackKelas));
+        });
+      }
+
+      return [...map.entries()].map(([mapel, set]) => ({
+        mapel,
+        kelasList: [...set].sort(compareKelasCode)
+      }));
+    }
+
+    function selectGuruTugasMapel(mapel) {
+      state.guruTugasSelectedMapel = mapel || "ALL";
+      state.guruTugasSelectedKelas = null;
+      state.guruTugasSelectedId = null;
+
+      const s = state.session;
+      if (s?.role === "guru") {
+        const pairs = getGuruMapelKelasMap(s);
+        const found = pairs.find((p) => p.mapel.toLowerCase() === String(mapel).toLowerCase());
+        const tugasMapelEl = document.getElementById("tugasMapel");
+        const tugasKelasEl = document.getElementById("tugasKelas");
+        if (tugasMapelEl && found) tugasMapelEl.value = found.mapel;
+        if (tugasKelasEl && found?.kelasList?.length) {
+          const currentK = normalizeKelasCode(tugasKelasEl.value);
+          if (!found.kelasList.includes(currentK)) {
+            tugasKelasEl.value = found.kelasList[0];
+          }
+        }
+      }
+      renderTugas();
+    }
+
     function selectGuruTugasClass(kelas) {
       state.guruTugasSelectedKelas = normalizeKelasCode(kelas);
       state.guruTugasSelectedId = null;
@@ -2600,6 +2655,332 @@
       const subEl = document.getElementById("tugasSubtitle");
       if (!list.length) {
         if (subEl) subEl.textContent = "Mendukung Multi-Foto/Kamera HP (kompresi otomatis), Word (.doc/.docx), PPT (.ppt/.pptx), & PDF.";
+        box.innerHTML = `<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada tugas.</div>`;
+        return;
+      }
+
+      const matchTugas = (sub, t) =>
+        String(sub.tugasId || "").trim() === String(t.id || "").trim() ||
+        (t._docId && String(sub.tugasId || "").trim() === String(t._docId).trim());
+
+      const renderTugasCard = (t, compact = false) => {
+        const subs = state.submissions.filter((sub) =>
+          matchTugas(sub, t) && (s.role !== "siswa" || String(sub.siswaNisn).trim() === String(s.id).trim())
+        );
+        const mySub = state.submissions.find((sub) =>
+          matchTugas(sub, t) && String(sub.siswaNisn).trim() === String(s.id).trim()
+        );
+        const totalKelasStudents = (state.students || []).filter(
+          (st) => normalizeKelasCode(st.kelas) === normalizeKelasCode(t.kelas)
+        ).length;
+        const gradedCount = subs.filter((sub) => Number.isFinite(Number(sub.nilai))).length;
+
+        const subsHtml = subs.map((sub) => {
+          const atts = normalizeAttachments(sub);
+          const attButtons = atts.map((att, idx) => {
+            const label = att.name || `Lampiran ${idx + 1}`;
+            const lowerL = label.toLowerCase();
+            const icon = att.isImage ? "🖼️" : /\.(doc|docx)$/.test(lowerL) ? "📝" : /\.(ppt|pptx)$/.test(lowerL) ? "📊" : /\.pdf$/.test(lowerL) ? "📕" : "👁️";
+            return `<button type="button" onclick="openDocModal('${escapeHtml(safeUrl(att.url))}','${escapeHtml(label)}')"
+              class="px-2.5 py-1 rounded bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-900 text-xs font-semibold break-all"
+              title="Klik untuk melihat pratinjau dokumen">
+              ${icon} ${escapeHtml(label)}
+            </button>`;
+          }).join("");
+
+          const hasScore = Number.isFinite(Number(sub.nilai));
+          return `
+            <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-start justify-between gap-3">
+              <div class="space-y-1.5 min-w-0">
+                <div class="text-xs font-bold text-slate-900">
+                  ${escapeHtml(sub.siswaNama || sub.siswaNisn)} <span class="text-slate-500 font-normal">(${escapeHtml(sub.siswaNisn)} • Kelas ${escapeHtml(sub.kelas || "")})</span>
+                </div>
+                ${sub.note ? `<div class="text-xs text-slate-700">${escapeHtml(sub.note)}</div>` : ""}
+                ${attButtons ? `<div class="flex flex-wrap gap-1.5">${attButtons}</div>` : `<div class="text-[11px] text-slate-400">Tidak ada file lampiran (sudah dibersihkan / catatan saja).</div>`}
+                <div class="text-xs">
+                  ${hasScore
+                    ? `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">Nilai: ${escapeHtml(String(sub.nilai))}</span>`
+                    : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">Belum dinilai</span>`}
+                  ${sub.feedback ? `<span class="text-slate-600 ml-1.5">— ${escapeHtml(sub.feedback)}</span>` : ""}
+                </div>
+              </div>
+              ${s.role !== "siswa" ? `
+                <div class="flex flex-wrap gap-1.5 no-print">
+                  <button type="button" onclick="openNilaiTugasModal('${escapeHtml(t.id)}','${escapeHtml(sub.siswaNisn)}')"
+                    class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold">
+                    ${hasScore ? "Edit Nilai" : "Beri Nilai"}
+                  </button>
+                  ${atts.length ? `
+                    <button type="button" onclick="cleanSubmissionFiles('${escapeHtml(t.id)}','${escapeHtml(sub.siswaNisn)}')"
+                      class="px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-semibold">
+                      Bersihkan File
+                    </button>
+                  ` : ""}
+                </div>
+              ` : ""}
+            </div>
+          `;
+        }).join("");
+
+        const tugasActions = canManageTugasItem(t) ? `
+          <div class="flex items-center gap-1.5 no-print">
+            <button type="button" onclick="event.stopPropagation(); editTugas('${escapeHtml(t.id)}')"
+              class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold">
+              Edit
+            </button>
+            <button type="button" onclick="event.stopPropagation(); deleteTugas('${escapeHtml(t.id)}')"
+              class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+              Hapus
+            </button>
+          </div>
+        ` : "";
+
+        if (compact) {
+          return `
+            <div role="button" tabindex="0" onclick="selectGuruTugasItem('${escapeHtml(t.id)}')"
+              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectGuruTugasItem('${escapeHtml(t.id)}');}"
+              class="cursor-pointer rounded-xl border border-slate-200 hover:border-blue-600 bg-white hover:bg-blue-50/50 p-4 transition flex flex-wrap items-center justify-between gap-3">
+              <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2 py-0.5 rounded bg-blue-900 text-white text-[11px] font-bold">${escapeHtml(t.mapel)}</span>
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">Kelas ${escapeHtml(t.kelas)}</span>
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[11px] font-bold">
+                    ${subs.length}${totalKelasStudents ? `/${totalKelasStudents}` : ""} Siswa Mengumpulkan
+                  </span>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-semibold">
+                    ${gradedCount} Dinilai
+                  </span>
+                </div>
+                <h3 class="font-bold text-slate-900 text-base">${escapeHtml(t.judul)}</h3>
+                <div class="text-[11px] text-blue-800 font-semibold">Klik kartu untuk melihat daftar tugas siswa →</div>
+              </div>
+              ${tugasActions}
+            </div>
+          `;
+        }
+
+        return `
+          <div class="rounded-xl border border-slate-200 p-4 space-y-3 bg-white">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-blue-900 text-white text-[11px] font-bold">${escapeHtml(t.mapel)}</span>
+                  <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-semibold">Kelas ${escapeHtml(t.kelas)}</span>
+                  <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[11px] font-bold">${subs.length} Mengumpulkan</span>
+                </div>
+                <h3 class="font-bold text-slate-900 text-base mt-1">${escapeHtml(t.judul)}</h3>
+              </div>
+              <div class="flex items-center gap-2">
+                ${s.role === "siswa" ? `
+                  <button type="button" onclick="openUploadTugasModal('${escapeHtml(t.id)}')"
+                    class="px-4 py-2 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold">
+                    ${mySub ? "Unggah Ulang / Tambah File" : "Unggah Tugas"}
+                  </button>
+                ` : ""}
+                ${tugasActions}
+              </div>
+            </div>
+            ${subsHtml ? `<div class="space-y-2">${subsHtml}</div>` : `<div class="text-xs text-slate-400">Belum ada pengumpulan.</div>`}
+          </div>
+        `;
+      };
+
+      // Mode Guru: Filter Mapel -> Kartu Kelas Tugas (terseleksi sesuai mapel) -> Daftar Tugas -> Detail Tugas Siswa
+      if (s.role === "guru") {
+        const mapelPairs = getGuruMapelKelasMap(s);
+        const allGuruMapels = mapelPairs.map((p) => p.mapel);
+        const selectedMapel = state.guruTugasSelectedMapel &&
+          (state.guruTugasSelectedMapel === "ALL" || allGuruMapels.some((m) => m.toLowerCase() === state.guruTugasSelectedMapel.toLowerCase()))
+          ? state.guruTugasSelectedMapel
+          : (allGuruMapels.length > 1 ? allGuruMapels[0] : "ALL");
+
+        const activePair = selectedMapel === "ALL"
+          ? null
+          : mapelPairs.find((p) => p.mapel.toLowerCase() === selectedMapel.toLowerCase());
+
+        // Sinkronkan form Terbitkan Tugas agar kelas yang muncul sesuai mapel terpilih
+        const tugasMapelEl = document.getElementById("tugasMapel");
+        const tugasKelasEl = document.getElementById("tugasKelas");
+        if (tugasMapelEl && activePair) tugasMapelEl.value = activePair.mapel;
+        if (tugasKelasEl && activePair?.kelasList?.length) {
+          tugasKelasEl.innerHTML = activePair.kelasList
+            .map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`)
+            .join("");
+        }
+
+        const mapelFilteredList = activePair
+          ? list.filter((t) => {
+              const tMapel = String(t.mapel || "").trim().toLowerCase();
+              const tKelas = normalizeKelasCode(t.kelas);
+              return tMapel === activePair.mapel.toLowerCase() &&
+                (!activePair.kelasList.length || activePair.kelasList.includes(tKelas));
+            })
+          : list;
+
+        const classOrder = activePair?.kelasList?.length
+          ? activePair.kelasList
+          : (s.kelasList?.length
+              ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
+              : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode));
+
+        const grouped = classOrder.map((kelas) => {
+          const items = mapelFilteredList.filter((t) => normalizeKelasCode(t.kelas) === kelas);
+          const uniqueSubmitters = new Set();
+          let totalSubmissions = 0;
+          let gradedSubmissions = 0;
+          items.forEach((t) => {
+            const subs = state.submissions.filter((sub) => matchTugas(sub, t));
+            totalSubmissions += subs.length;
+            subs.forEach((sub) => {
+              if (sub.siswaNisn) uniqueSubmitters.add(String(sub.siswaNisn).trim());
+              if (Number.isFinite(Number(sub.nilai))) gradedSubmissions++;
+            });
+          });
+          const rosterCount = (state.students || []).filter((st) => normalizeKelasCode(st.kelas) === kelas).length;
+          return {
+            kelas,
+            items,
+            totalSubmissions,
+            uniqueSubmittersCount: uniqueSubmitters.size,
+            gradedSubmissions,
+            rosterCount
+          };
+        });
+
+        const mapelBarHtml = mapelPairs.length > 0 ? `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-bold text-slate-700 mr-1">Filter Mapel:</span>
+              ${mapelPairs.map((p) => {
+                const isActive = selectedMapel.toLowerCase() === p.mapel.toLowerCase();
+                return `
+                  <button type="button" onclick="selectGuruTugasMapel('${escapeHtml(p.mapel)}')"
+                    class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                      isActive
+                        ? "bg-blue-900 text-white border-blue-900 shadow-xs"
+                        : "bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-300"
+                    }">
+                    ${escapeHtml(p.mapel)} <span class="opacity-80">(${p.kelasList.length} kelas)</span>
+                  </button>
+                `;
+              }).join("")}
+              ${mapelPairs.length > 1 ? `
+                <button type="button" onclick="selectGuruTugasMapel('ALL')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                    selectedMapel === "ALL"
+                      ? "bg-slate-900 text-white border-slate-900"
+                      : "bg-white hover:bg-slate-100 text-slate-700 border-slate-300"
+                  }">
+                  Semua Mapel
+                </button>
+              ` : ""}
+            </div>
+            ${activePair ? `
+              <div class="text-xs text-slate-600">
+                Kelas <strong>${escapeHtml(activePair.mapel)}</strong>: <strong>${escapeHtml(activePair.kelasList.join(", ") || "-")}</strong>
+              </div>
+            ` : ""}
+          </div>
+        ` : "";
+
+        const selectedKelas = state.guruTugasSelectedKelas && grouped.some((g) => g.kelas === state.guruTugasSelectedKelas)
+          ? state.guruTugasSelectedKelas
+          : null;
+
+        if (!selectedKelas) {
+          if (subEl) {
+            subEl.textContent = activePair
+              ? `Mapel ${activePair.mapel} • Kelas terseleksi: ${activePair.kelasList.join(", ") || "-"}. Klik kartu kelas untuk membuka tugas siswa.`
+              : "Pilih kartu kelas di bawah untuk memantau jumlah pengumpulan dan membuka tugas siswa.";
+          }
+          box.innerHTML = `
+            ${mapelBarHtml}
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-3">
+              ${grouped.map((g) => `
+                <div role="button" tabindex="0" onclick="selectGuruTugasClass('${escapeHtml(g.kelas)}')"
+                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectGuruTugasClass('${escapeHtml(g.kelas)}');}"
+                  class="cursor-pointer rounded-2xl border border-slate-200 hover:border-blue-700 bg-gradient-to-br from-white to-slate-50 hover:to-blue-50/60 p-4 shadow-xs transition flex flex-col justify-between gap-3">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="text-[11px] font-bold uppercase tracking-wider text-blue-700">
+                        ${activePair ? escapeHtml(activePair.mapel) : "Kartu Tugas Kelas"}
+                      </div>
+                      <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">Kelas ${escapeHtml(g.kelas)}</h3>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-blue-900 text-white text-xs font-bold">${g.items.length} Tugas</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5">
+                      <div class="text-[10px] font-semibold text-emerald-800 uppercase">Mengumpulkan</div>
+                      <div class="text-base font-extrabold text-emerald-950 mt-0.5">
+                        ${g.uniqueSubmittersCount}${g.rosterCount ? ` / ${g.rosterCount}` : ""} <span class="text-[11px] font-semibold">siswa</span>
+                      </div>
+                    </div>
+                    <div class="rounded-xl bg-slate-100 border border-slate-200 p-2.5">
+                      <div class="text-[10px] font-semibold text-slate-600 uppercase">Sudah Dinilai</div>
+                      <div class="text-base font-extrabold text-slate-900 mt-0.5">
+                        ${g.gradedSubmissions} <span class="text-[11px] font-semibold">/ ${g.totalSubmissions}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="text-xs font-semibold text-blue-900 flex items-center justify-between pt-1 border-t border-slate-200/80">
+                    <span>Klik untuk buka tugas siswa</span>
+                    <span>→</span>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          `;
+          return;
+        }
+
+        const activeGroup = grouped.find((g) => g.kelas === selectedKelas);
+        const selectedTugas = state.guruTugasSelectedId
+          ? activeGroup?.items.find((t) => String(t.id) === String(state.guruTugasSelectedId))
+          : null;
+
+        if (selectedTugas) {
+          if (subEl) subEl.textContent = `${activePair ? activePair.mapel + " • " : ""}Kelas ${selectedKelas} • Detail pengumpulan tugas siswa.`;
+          box.innerHTML = `
+            ${mapelBarHtml}
+            <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-200">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="backToGuruTugasClasses()"
+                  class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">
+                  ← Semua Kelas
+                </button>
+                <button type="button" onclick="backToGuruTugasItems()"
+                  class="px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold">
+                  ← Daftar Tugas Kelas ${escapeHtml(selectedKelas)}
+                </button>
+              </div>
+              <span class="text-xs font-semibold text-slate-600">${activePair ? escapeHtml(activePair.mapel) + " • " : ""}Kelas ${escapeHtml(selectedKelas)}</span>
+            </div>
+            ${renderTugasCard(selectedTugas, false)}
+          `;
+          return;
+        }
+
+        if (subEl) subEl.textContent = `${activePair ? activePair.mapel + " • " : ""}Kelas ${selectedKelas} • Klik kartu tugas untuk melihat pengumpulan siswa.`;
+        box.innerHTML = `
+          ${mapelBarHtml}
+          <div class="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-slate-200">
+            <button type="button" onclick="backToGuruTugasClasses()"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">
+              ← Kembali ke Kartu Kelas Tugas
+            </button>
+            <div class="text-xs font-bold text-slate-800">
+              ${activePair ? escapeHtml(activePair.mapel) + " • " : ""}Kelas ${escapeHtml(selectedKelas)} • ${activeGroup.uniqueSubmittersCount}${activeGroup.rosterCount ? `/${activeGroup.rosterCount}` : ""} Siswa Mengumpulkan
+            </div>
+          </div>
+          ${activeGroup.items.length
+            ? `<div class="space-y-3">${activeGroup.items.map((t) => renderTugasCard(t, true)).join("")}</div>`
+            : `<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada tugas ${activePair ? escapeHtml(activePair.mapel) + " " : ""}untuk Kelas ${escapeHtml(selectedKelas)}.</div>`}
+        `;
+        return;
+      }
+
+      if (subEl) subEl.textContent = "Mendukung Multi-Foto/Kamera HP (kompresi otomatis), Word (.doc/.docx), PPT (.ppt/.pptx), & PDF.";
         box.innerHTML = `<div class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">Belum ada tugas.</div>`;
         return;
       }
