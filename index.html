@@ -3533,18 +3533,59 @@
     }
 
     function exportNilaiExcel() {
+      const s = state.session;
       const kFilter = document.getElementById("filterTugasKelas").value || "ALL";
-      const tugasMap = new Map(state.assignments.map((t) => [t.id, t]));
-      const rows = state.submissions
+      const tugasMap = new Map();
+      (state.assignments || []).forEach((t) => {
+        if (t?.id) tugasMap.set(String(t.id).trim(), t);
+        if (t?._docId) tugasMap.set(String(t._docId).trim(), t);
+      });
+
+      const guruMapelsLower = s?.role === "guru"
+        ? String(s.mapel || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean)
+        : [];
+      const sessNip = String(s?.nip || s?.id || "").trim();
+      const activeGuruMapel = s?.role === "guru" && state.guruTugasSelectedMapel
+        ? String(state.guruTugasSelectedMapel).trim().toLowerCase()
+        : null;
+      const activeGuruKelas = s?.role === "guru" && state.guruTugasSelectedKelas
+        ? normalizeKelasCode(state.guruTugasSelectedKelas)
+        : null;
+      const activeGuruTugasId = s?.role === "guru" && state.guruTugasSelectedId
+        ? String(state.guruTugasSelectedId).trim()
+        : null;
+
+      const rows = (state.submissions || [])
         .filter((sub) => {
-          const t = tugasMap.get(sub.tugasId);
+          const t = tugasMap.get(String(sub.tugasId || "").trim());
           if (!t) return false;
-          if (state.session?.role === "guru" && state.session.kelasList?.length && !state.session.kelasList.includes(normalizeKelasCode(t.kelas))) return false;
-          if (kFilter !== "ALL" && normalizeKelasCode(t.kelas) !== normalizeKelasCode(kFilter)) return false;
+          const tKelas = normalizeKelasCode(t.kelas);
+          const tMapelLower = String(t.mapel || "").trim().toLowerCase();
+
+          if (s?.role === "guru") {
+            if (s.kelasList?.length && !s.kelasList.includes(tKelas)) return false;
+            const tNip = String(t.guruNip || t.nip || "").trim();
+            if (tNip) {
+              if (sessNip && tNip !== sessNip) return false;
+            } else if (guruMapelsLower.length && !guruMapelsLower.includes(tMapelLower)) {
+              return false;
+            }
+            if (activeGuruMapel && tMapelLower !== activeGuruMapel) return false;
+            if (activeGuruKelas && tKelas !== activeGuruKelas) return false;
+            if (activeGuruTugasId && String(t.id).trim() !== activeGuruTugasId && String(t._docId || "").trim() !== activeGuruTugasId) {
+              return false;
+            }
+          }
+
+          if (s?.role === "admin" && state.adminSelectedGuru) {
+            if (!matchesGuruRecord(t, state.adminSelectedGuru)) return false;
+          }
+
+          if (kFilter !== "ALL" && tKelas !== normalizeKelasCode(kFilter)) return false;
           return true;
         })
         .map((sub, i) => {
-          const t = tugasMap.get(sub.tugasId);
+          const t = tugasMap.get(String(sub.tugasId || "").trim());
           return {
             NO: i + 1,
             NISN: sub.siswaNisn,
@@ -3560,7 +3601,12 @@
       const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ NO: "", NISN: "", "NAMA SISWA": "", KELAS: "", MAPEL: "", TUGAS: "", NILAI: "", CATATAN: "" }]);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "Rekap Nilai");
-      XLSX.writeFile(wb, `Rekap_Nilai_SIPINTAR13_${kFilter}.xlsx`);
+
+      const mapelTag = activeGuruMapel
+        ? `_${state.guruTugasSelectedMapel.replace(/[^a-zA-Z0-9_-]/g, "_")}`
+        : (s?.role === "guru" && guruMapelsLower.length === 1 ? `_${String(s.mapel).trim().replace(/[^a-zA-Z0-9_-]/g, "_")}` : "");
+      const kelasTag = activeGuruKelas ? `_${activeGuruKelas}` : `_${kFilter}`;
+      XLSX.writeFile(wb, `Rekap_Nilai_SIPINTAR13${mapelTag}${kelasTag}.xlsx`);
     }
 
     function compareKelasCode(a = "", b = "") {
