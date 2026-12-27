@@ -1603,7 +1603,8 @@
         classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
       filterT.innerHTML = (s.role === "siswa" ? "" : `<option value="ALL">Semua Kelas</option>`) +
         classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
-      tugasK.innerHTML = classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
+      const allOption = s.role !== "siswa" ? `<option value="ALL">Semua Kelas Diampu</option>` : "";
+      tugasK.innerHTML = allOption + classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
 
       if (s.role === "siswa") {
         filterP.value = normalizeKelasCode(s.kelas);
@@ -2554,10 +2555,11 @@
       const s = state.session;
       const mapelVal = document.getElementById("tugasMapel").value.trim() || "IPA";
       const judulVal = document.getElementById("tugasJudul").value.trim();
-      const kelasVal = normalizeKelasCode(document.getElementById("tugasKelas").value);
+      const rawKelasSelect = document.getElementById("tugasKelas").value;
       if (!judulVal) return;
 
       if (editingTugasId) {
+        const kelasVal = normalizeKelasCode(rawKelasSelect === "ALL" ? (s?.kelasList?.[0] || "9.1") : rawKelasSelect);
         const idx = state.assignments.findIndex((item) => String(item.id) === String(editingTugasId));
         if (idx >= 0) {
           const updated = {
@@ -2578,22 +2580,53 @@
         cancelEditTugas();
       }
 
-      const tugas = {
+      let targetClasses = [];
+      if (rawKelasSelect === "ALL") {
+        if (s?.role === "guru" && s.kelasList?.length) {
+          targetClasses = [...new Set(s.kelasList.map(normalizeKelasCode).filter(Boolean))];
+        } else if (s?.role === "admin" && state.adminSelectedGuru?.kelasList?.length) {
+          targetClasses = [...new Set(state.adminSelectedGuru.kelasList.map(normalizeKelasCode).filter(Boolean))];
+        } else {
+          targetClasses = [...ALL_CLASSES];
+        }
+      } else {
+        targetClasses = [normalizeKelasCode(rawKelasSelect)];
+      }
+
+      if (!targetClasses.length) return showToast("Tidak ada kelas tujuan yang ditemukan.", "error");
+
+      const batchId = "tb-" + docId();
+      const createdAt = new Date().toISOString();
+      const guruNip = s?.role === "guru" ? String(s.id || "").trim() : (s?.role === "admin" && state.adminSelectedGuru ? state.adminSelectedGuru.nip : "");
+      const guruNama = s?.role === "guru" ? String(s.name || "").trim() : (s?.role === "admin" && state.adminSelectedGuru ? state.adminSelectedGuru.name : "");
+
+      const newTasks = targetClasses.map((kelasVal) => ({
         id: "t-" + docId(),
+        batchId,
         mapel: mapelVal,
         judul: judulVal,
         kelas: kelasVal,
-        guruNip: s?.role === "guru" ? String(s.id || "").trim() : (s?.role === "admin" && state.adminSelectedGuru ? state.adminSelectedGuru.nip : ""),
-        guruNama: s?.role === "guru" ? String(s.name || "").trim() : (s?.role === "admin" && state.adminSelectedGuru ? state.adminSelectedGuru.name : ""),
-        createdAt: new Date().toISOString()
-      };
-      state.assignments.unshift(tugas);
+        guruNip,
+        guruNama,
+        createdAt
+      }));
+
+      state.assignments = [...newTasks, ...state.assignments];
       saveJson(STORAGE_KEYS.assignments, state.assignments);
-      if (cloudReady) await upsertCloudDoc(state.cloudCfg.colAssignments, tugas.id, tugas);
+      if (cloudReady) {
+        await runInBatches(newTasks, 5, async (t) => {
+          await upsertCloudDoc(state.cloudCfg.colAssignments, t.id, t);
+        });
+      }
       document.getElementById("tugasJudul").value = "";
       renderTugas();
       if (state.session?.role === "admin") renderAdminGuruBar();
-      showToast("Tugas diterbitkan.", "success");
+      showToast(
+        newTasks.length > 1
+          ? `Tugas diterbitkan untuk ${newTasks.length} kelas (${targetClasses.join(", ")}).`
+          : "Tugas diterbitkan.",
+        "success"
+      );
     }
 
     function normalizeAttachments(sub) {
