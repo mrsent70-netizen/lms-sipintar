@@ -849,7 +849,7 @@
 
     function safeUrl(url = "") {
       const u = String(url).trim();
-      if (/^(https?:\/\/|data:image\/|data:video\/|data:application\/pdf|data:application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|data:application\/msword)/i.test(u)) return u;
+      if (/^(https?:\/\/|data:image\/|data:video\/|data:application\/pdf|data:application\/vnd\.openxmlformats-officedocument\.|data:application\/msword|data:application\/vnd\.ms-powerpoint|data:application\/vnd\.ms-excel)/i.test(u)) return u;
       return "#";
     }
 
@@ -1587,8 +1587,9 @@
     function onMapelFilterChange() {
       if (state.selectedGuru) {
         const currentM = document.getElementById("filterPertemuanMapel").value;
-        if (currentM !== state.selectedGuru.mapel) state.selectedGuru = null;
-      state.adminSelectedGuru = null;
+        if (currentM !== state.selectedGuru.mapel) {
+          state.selectedGuru = null;
+        }
         renderSiswaGuruChips();
       }
       renderPertemuan();
@@ -2434,7 +2435,7 @@
       saveJson(STORAGE_KEYS.meetings, state.meetings);
       if (cloudReady && appwriteDatabases) {
         try {
-          await appwriteDatabases.deleteDocument(state.cloudCfg.databaseId, state.cloudCfg.colMeetings, id);
+          await appwriteDatabases.deleteDocument(state.cloudCfg.databaseId, state.cloudCfg.colMeetings, makeSafeDocId(id));
         } catch {}
       }
       renderPertemuan();
@@ -2505,19 +2506,21 @@
 
       const prevAssignments = [...(state.assignments || [])];
       const prevSubmissions = [...(state.submissions || [])];
-      const relatedSubs = prevSubmissions.filter((sub) => String(sub.tugasId) === String(id));
+      const targetTugas = prevAssignments.find((item) => String(item.id).trim() === String(id).trim() || String(item._docId || "").trim() === String(id).trim());
+      const relatedSubs = prevSubmissions.filter((sub) => targetTugas ? matchTugasRecord(sub, targetTugas) : String(sub.tugasId || "").trim() === String(id).trim());
 
-      state.assignments = prevAssignments.filter((item) => String(item.id) !== String(id));
-      state.submissions = prevSubmissions.filter((sub) => String(sub.tugasId) !== String(id));
+      state.assignments = prevAssignments.filter((item) => String(item.id).trim() !== String(id).trim());
+      state.submissions = prevSubmissions.filter((sub) => !(targetTugas ? matchTugasRecord(sub, targetTugas) : String(sub.tugasId || "").trim() === String(id).trim()));
       saveJson(STORAGE_KEYS.assignments, state.assignments);
       saveJson(STORAGE_KEYS.submissions, state.submissions);
 
       if (cloudReady && appwriteDatabases) {
         try {
+          const assignDocId = targetTugas?._docId || makeSafeDocId(id);
           await appwriteDatabases.deleteDocument(
             state.cloudCfg.databaseId,
             state.cloudCfg.colAssignments,
-            id
+            assignDocId
           );
           for (const sub of relatedSubs) {
             if (cloudReady && appwriteStorage) {
@@ -2527,12 +2530,13 @@
                 }
               }
             }
-            if (sub.id) {
+            const subDocId = sub._docId || (sub.id ? makeSafeDocId(sub.id) : "");
+            if (subDocId) {
               try {
                 await appwriteDatabases.deleteDocument(
                   state.cloudCfg.databaseId,
                   state.cloudCfg.colSubmissions,
-                  sub.id
+                  subDocId
                 );
               } catch {}
             }
@@ -2632,6 +2636,20 @@
           : "Tugas diterbitkan.",
         "success"
       );
+    }
+
+    function matchTugasRecord(sub, t) {
+      if (!sub || !t) return false;
+      const subTid = String(sub.tugasId || "").trim();
+      if (!subTid) return false;
+      const tId = String(t.id || "").trim();
+      const tDocId = String(t._docId || "").trim();
+      return (tId && subTid === tId) || (tDocId && subTid === tDocId);
+    }
+
+    function matchSubmissionOwner(sub, siswaNisn) {
+      if (!sub) return false;
+      return String(sub.siswaNisn || "").trim() === String(siswaNisn || "").trim();
     }
 
     function normalizeAttachments(sub) {
@@ -2789,9 +2807,7 @@
         return;
       }
 
-      const matchTugas = (sub, t) =>
-        String(sub.tugasId || "").trim() === String(t.id || "").trim() ||
-        (t._docId && String(sub.tugasId || "").trim() === String(t._docId).trim());
+      const matchTugas = (sub, t) => matchTugasRecord(sub, t);
 
       const renderTugasCard = (t, compact = false) => {
         const subs = state.submissions.filter((sub) =>
@@ -3154,15 +3170,15 @@
     }
 
     function openUploadTugasModal(tugasId) {
-      const t = state.assignments.find((x) => x.id === tugasId);
+      const t = state.assignments.find((x) => String(x.id).trim() === String(tugasId).trim() || String(x._docId || "").trim() === String(tugasId).trim());
       if (!t) return;
       uploadQueue = [];
-      document.getElementById("uploadTugasId").value = tugasId;
+      document.getElementById("uploadTugasId").value = t.id;
       document.getElementById("uploadTugasTitle").textContent = `${t.mapel} — ${t.judul}`;
       document.getElementById("uploadTugasFileInput").value = "";
       const photoInp = document.getElementById("uploadTugasPhotoInput");
       if (photoInp) photoInp.value = "";
-      const existing = state.submissions.find((sub) => sub.tugasId === tugasId && sub.siswaNisn === state.session.id);
+      const existing = state.submissions.find((sub) => matchTugasRecord(sub, t) && matchSubmissionOwner(sub, state.session.id));
       document.getElementById("uploadTugasNote").value = existing?.note || "";
       renderUploadQueue();
       document.getElementById("uploadTugasModal").classList.remove("hidden");
@@ -3268,10 +3284,15 @@
       btn.textContent = "Mengunggah...";
 
       try {
-        const tugasId = document.getElementById("uploadTugasId").value;
+        const tugasId = String(document.getElementById("uploadTugasId").value || "").trim();
         const note = document.getElementById("uploadTugasNote").value.trim();
         const s = state.session;
-        const existingIdx = state.submissions.findIndex((sub) => sub.tugasId === tugasId && sub.siswaNisn === s.id);
+        const targetTugas = state.assignments.find((x) => String(x.id).trim() === tugasId || String(x._docId || "").trim() === tugasId);
+        const canonicalTugasId = targetTugas?.id || tugasId;
+        const existingIdx = state.submissions.findIndex((sub) =>
+          (targetTugas ? matchTugasRecord(sub, targetTugas) : String(sub.tugasId || "").trim() === tugasId) &&
+          matchSubmissionOwner(sub, s.id)
+        );
         const existing = existingIdx >= 0 ? state.submissions[existingIdx] : null;
 
         if (!uploadQueue.length && !note && !existing) {
@@ -3315,9 +3336,9 @@
 
         const mergedAtts = [...(existing ? normalizeAttachments(existing) : []), ...newAtts];
         const subObj = {
-          id: existing?.id || `sub_${tugasId}_${s.id}`,
-          tugasId,
-          siswaNisn: s.id,
+          id: existing?.id || `sub_${canonicalTugasId}_${s.id}`,
+          tugasId: canonicalTugasId,
+          siswaNisn: String(s.id || "").trim(),
           siswaNama: s.name,
           kelas: s.kelas,
           note,
@@ -3361,7 +3382,11 @@
     }
 
     function openNilaiTugasModal(tugasId, siswaNisn) {
-      const sub = state.submissions.find((x) => x.tugasId === tugasId && x.siswaNisn === siswaNisn);
+      const targetT = state.assignments.find((t) => String(t.id).trim() === String(tugasId).trim() || String(t._docId || "").trim() === String(tugasId).trim());
+      const sub = state.submissions.find((x) =>
+        (targetT ? matchTugasRecord(x, targetT) : String(x.tugasId || "").trim() === String(tugasId).trim()) &&
+        matchSubmissionOwner(x, siswaNisn)
+      );
       if (!sub) return;
       document.getElementById("nilaiTugasId").value = tugasId;
       document.getElementById("nilaiSiswaNisn").value = siswaNisn;
@@ -3385,7 +3410,11 @@
       }
       const feedback = document.getElementById("nilaiFeedbackInput").value.trim();
 
-      const idx = state.submissions.findIndex((x) => x.tugasId === tugasId && x.siswaNisn === siswaNisn);
+      const targetT = state.assignments.find((t) => String(t.id).trim() === String(tugasId).trim() || String(t._docId || "").trim() === String(tugasId).trim());
+      const idx = state.submissions.findIndex((x) =>
+        (targetT ? matchTugasRecord(x, targetT) : String(x.tugasId || "").trim() === String(tugasId).trim()) &&
+        matchSubmissionOwner(x, siswaNisn)
+      );
       if (idx < 0) return;
 
       const updated = {
@@ -3404,7 +3433,11 @@
     }
 
     async function cleanSubmissionFiles(tugasId, siswaNisn) {
-      const idx = state.submissions.findIndex((x) => x.tugasId === tugasId && x.siswaNisn === siswaNisn);
+      const targetT = state.assignments.find((t) => String(t.id).trim() === String(tugasId).trim() || String(t._docId || "").trim() === String(tugasId).trim());
+      const idx = state.submissions.findIndex((x) =>
+        (targetT ? matchTugasRecord(x, targetT) : String(x.tugasId || "").trim() === String(tugasId).trim()) &&
+        matchSubmissionOwner(x, siswaNisn)
+      );
       if (idx < 0) return;
       const sub = state.submissions[idx];
       if (cloudReady && appwriteStorage) {
@@ -3466,8 +3499,10 @@
         return showToast("Tidak ada tugas yang cocok untuk dihapus.", "info");
       }
 
-      const targetIds = new Set(targets.map((t) => String(t.id)));
-      const relatedSubs = (state.submissions || []).filter((sub) => targetIds.has(String(sub.tugasId)));
+      const targetIds = new Set(
+        targets.flatMap((t) => [String(t.id || "").trim(), String(t._docId || "").trim()]).filter(Boolean)
+      );
+      const relatedSubs = (state.submissions || []).filter((sub) => targetIds.has(String(sub.tugasId || "").trim()));
       const scopeLabel = kFilter === "ALL"
         ? (s.role === "admin" && state.adminSelectedGuru ? `guru ${state.adminSelectedGuru.name}` : "semua kelas yang tampil")
         : `Kelas ${kFilter}`;
@@ -3481,8 +3516,8 @@
       const prevAssignments = [...state.assignments];
       const prevSubmissions = [...state.submissions];
 
-      state.assignments = state.assignments.filter((t) => !targetIds.has(String(t.id)));
-      state.submissions = state.submissions.filter((sub) => !targetIds.has(String(sub.tugasId)));
+      state.assignments = state.assignments.filter((t) => !targetIds.has(String(t.id || "").trim()) && !targetIds.has(String(t._docId || "").trim()));
+      state.submissions = state.submissions.filter((sub) => !targetIds.has(String(sub.tugasId || "").trim()));
       saveJson(STORAGE_KEYS.assignments, state.assignments);
       saveJson(STORAGE_KEYS.submissions, state.submissions);
 
