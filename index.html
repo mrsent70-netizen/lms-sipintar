@@ -2916,13 +2916,16 @@
         `;
       };
 
-      // Mode Guru: Jika mengajar > 1 mapel, seleksi per Mapel -> Kelas -> Tugas; jika 1 mapel, langsung Kelas -> Tugas
-      if (s.role === "guru") {
-        const sessNip = String(s.nip || s.id || "").trim();
+      // Mode Guru & Admin (saat memilih guru tertentu): kelompokkan bertingkat per Kelas -> Tugas agar mudah dipantau
+      if (s.role === "guru" || (s.role === "admin" && state.adminSelectedGuru)) {
+        const targetGuru = s.role === "admin" ? state.adminSelectedGuru : null;
+        const sessNip = String(targetGuru?.nip || s.nip || s.id || "").trim();
         const guruRows = (state.teachers || []).filter((t) => String(t.nip || "").trim() === sessNip);
+        const baseMapelStr = targetGuru ? (targetGuru.mapelList || []).join(",") : (s.mapel || "");
+        const baseKelasList = targetGuru ? (targetGuru.kelasList || []) : (s.kelasList || []);
         const mapelList = [
           ...new Set([
-            ...String(s.mapel || "").split(",").map((x) => x.trim()).filter(Boolean),
+            ...String(baseMapelStr || "").split(",").map((x) => x.trim()).filter(Boolean),
             ...list.map((t) => String(t.mapel || "").trim()).filter(Boolean)
           ])
         ];
@@ -2938,16 +2941,16 @@
             .map((t) => normalizeKelasCode(t.kelas));
           const merged = [...new Set([...fromTeachers, ...fromAssignments].filter(Boolean))];
           if (merged.length) return merged.sort(compareKelasCode);
-          return s.kelasList?.length
-            ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
+          return baseKelasList?.length
+            ? [...new Set(baseKelasList.map(normalizeKelasCode))].sort(compareKelasCode)
             : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode);
         };
 
         const buildClassGroups = (mpFilter = null) => {
           const mpLower = mpFilter ? String(mpFilter).trim().toLowerCase() : null;
           const classOrder = mpFilter ? getClassesForMapel(mpFilter) : (
-            s.kelasList?.length
-              ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
+            baseKelasList?.length
+              ? [...new Set(baseKelasList.map(normalizeKelasCode))].sort(compareKelasCode)
               : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode)
           );
 
