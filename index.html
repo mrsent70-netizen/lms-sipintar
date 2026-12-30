@@ -825,8 +825,8 @@
       guruTugasSelectedKelas: null,
       guruTugasSelectedId: null,
       cloudCfg: loadCloudConfig(),
-      teachers: deduplicateTeachersList(loadJson(STORAGE_KEYS.teachers, DEFAULT_TEACHERS)),
-      students: sortStudentsList(loadJson(STORAGE_KEYS.students, DEFAULT_STUDENTS)),
+      teachers: loadJson(STORAGE_KEYS.teachers, DEFAULT_TEACHERS).map(normalizeTeacher),
+      students: loadJson(STORAGE_KEYS.students, DEFAULT_STUDENTS),
       meetings: loadJson(STORAGE_KEYS.meetings, DEFAULT_MEETINGS),
       assignments: loadJson(STORAGE_KEYS.assignments, DEFAULT_ASSIGNMENTS),
       submissions: loadJson(STORAGE_KEYS.submissions, [])
@@ -1188,7 +1188,7 @@
         ]);
 
         if (tRes.ok && tRes.docs.length) {
-          state.teachers = deduplicateTeachersList(tRes.docs);
+          state.teachers = tRes.docs.map(normalizeTeacher);
           saveJson(STORAGE_KEYS.teachers, state.teachers);
           if (state.session?.role === "guru") {
             const matchedGurus = state.teachers.filter((t) => String(t.nip).trim() === String(state.session.id).trim());
@@ -1424,7 +1424,6 @@
         if (!map.has(key)) {
           map.set(key, {
             key,
-            no: Number(t.no) || idx + 1,
             nip,
             name,
             mapels: new Set(),
@@ -1437,18 +1436,11 @@
         }
         parseKelasList(t.kelas).forEach((c) => entry.kelasSet.add(c));
       });
-      return [...map.values()]
-        .sort((a, b) => {
-          const na = Number(a.no);
-          const nb = Number(b.no);
-          if (Number.isFinite(na) && Number.isFinite(nb) && na > 0 && nb > 0 && na !== nb) return na - nb;
-          return a.name.localeCompare(b.name, "id", { sensitivity: "base" });
-        })
-        .map((g) => ({
-          ...g,
-          mapelList: [...g.mapels],
-          kelasList: [...g.kelasSet].sort(compareKelasCode)
-        }));
+      return [...map.values()].map((g) => ({
+        ...g,
+        mapelList: [...g.mapels],
+        kelasList: [...g.kelasSet]
+      }));
     }
 
     function matchesGuruRecord(item, guruObj) {
@@ -1600,8 +1592,6 @@
       const found = getGroupedTeachersForAdmin().find((g) => g.key === key);
       if (!found) return;
       state.adminSelectedGuru = found;
-      document.getElementById("filterPertemuanMapel").value = "ALL";
-      populateClassSelects("ALL");
       renderAdminGuruBar();
       renderPertemuan();
       renderTugas();
@@ -1610,8 +1600,6 @@
 
     function clearAdminSelectedGuru() {
       state.adminSelectedGuru = null;
-      document.getElementById("filterPertemuanMapel").value = "ALL";
-      populateClassSelects("ALL");
       renderAdminGuruBar();
     }
 
@@ -1664,17 +1652,14 @@
 
     function selectGuruForKbm(nip, mapel = "") {
       const guru = (state.teachers || []).find(
-        (t) => String(t.nip).trim() === String(nip).trim() &&
-               (!mapel || String(t.mapel || "").trim().toLowerCase() === String(mapel).trim().toLowerCase())
+        (t) => String(t.nip) === String(nip) && (!mapel || String(t.mapel || "") === String(mapel))
       );
       if (!guru) return;
-      state.selectedGuru = normalizeTeacher(guru);
+      state.selectedGuru = guru;
 
       switchTab("pertemuan");
-      renderPertemuan();
-
       const mSel = document.getElementById("filterPertemuanMapel");
-      const targetMapel = (state.selectedGuru.mapel || "").trim();
+      const targetMapel = (guru.mapel || "").trim();
       if (targetMapel) {
         const matched = [...mSel.options].find((o) => o.value.toLowerCase() === targetMapel.toLowerCase());
         if (!matched) {
@@ -1691,7 +1676,7 @@
       renderSiswaGuruChips();
       renderPertemuan();
       document.getElementById("tab-pertemuan")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      showToast(`Pertemuan KBM: ${getGuruName(state.selectedGuru) || state.selectedGuru.nip} (${state.selectedGuru.mapel || "Mapel"})`, "success");
+      showToast(`Pertemuan KBM: ${getGuruName(guru) || guru.nip} (${guru.mapel || "Mapel"})`, "success");
     }
 
     function clearGuruSelection() {
@@ -1703,98 +1688,35 @@
     }
 
     function onMapelFilterChange() {
-      const currentM = document.getElementById("filterPertemuanMapel").value;
       if (state.selectedGuru) {
+        const currentM = document.getElementById("filterPertemuanMapel").value;
         if (currentM !== state.selectedGuru.mapel) state.selectedGuru = null;
+      state.adminSelectedGuru = null;
         renderSiswaGuruChips();
       }
-      populateClassSelects(currentM);
       renderPertemuan();
     }
 
-    function getClassesForGuruMapel(guruNip, mapel = "", fallbackList = []) {
-      const nipClean = String(guruNip || "").trim();
-      const mapelClean = String(mapel || "").trim().toLowerCase();
-      const rows = (state.teachers || []).filter((rawT) => {
-        const t = normalizeTeacher(rawT);
-        if (nipClean && String(t.nip || "").trim() !== nipClean) return false;
-        if (mapelClean && mapelClean !== "all") {
-          const tMapels = String(t.mapel || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
-          if (!tMapels.includes(mapelClean)) return false;
-        }
-        return true;
-      });
-      const set = new Set();
-      rows.forEach((rawT) => parseKelasList(rawT.kelas).forEach((c) => set.add(normalizeKelasCode(c))));
-      if (set.size) return [...set].sort(compareKelasCode);
-      if (Array.isArray(fallbackList) && fallbackList.length) {
-        return [...new Set(fallbackList.map(normalizeKelasCode).filter(Boolean))].sort(compareKelasCode);
-      }
-      return [];
-    }
-
-    function populateClassSelects(selectedMapelOverride = null) {
+    function populateClassSelects() {
       const s = state.session;
-      if (!s) return;
       const filterP = document.getElementById("filterPertemuanKelas");
       const filterT = document.getElementById("filterTugasKelas");
       const tugasK = document.getElementById("tugasKelas");
 
-      const prevP = filterP.value;
-      const prevT = filterT.value;
-      const prevTugasK = tugasK.value;
-
-      let classesPertemuan = [...ALL_CLASSES].sort(compareKelasCode);
-      let classesTugas = [...ALL_CLASSES].sort(compareKelasCode);
-      let classesFormTugas = [...ALL_CLASSES].sort(compareKelasCode);
-
-      if (s.role === "guru") {
-        const activeMapelP = selectedMapelOverride !== null
-          ? selectedMapelOverride
-          : (document.getElementById("filterPertemuanMapel")?.value || "ALL");
-        classesPertemuan = getClassesForGuruMapel(s.id, activeMapelP, s.kelasList);
-
-        const activeTugasMapel = state.guruTugasSelectedMapel || document.getElementById("tugasMapel")?.value || "";
-        classesTugas = getClassesForGuruMapel(s.id, state.guruTugasSelectedMapel || "ALL", s.kelasList);
-        classesFormTugas = getClassesForGuruMapel(s.id, activeTugasMapel || "ALL", s.kelasList);
-      } else if (s.role === "admin" && state.adminSelectedGuru) {
-        const ag = state.adminSelectedGuru;
-        const activeMapelP = selectedMapelOverride !== null
-          ? selectedMapelOverride
-          : (document.getElementById("filterPertemuanMapel")?.value || "ALL");
-        classesPertemuan = getClassesForGuruMapel(ag.nip, activeMapelP, ag.kelasList);
-        classesTugas = getClassesForGuruMapel(ag.nip, "ALL", ag.kelasList);
-        classesFormTugas = classesTugas;
-      } else if (s.role === "siswa") {
-        classesPertemuan = [normalizeKelasCode(s.kelas)];
-        classesTugas = [normalizeKelasCode(s.kelas)];
-        classesFormTugas = [normalizeKelasCode(s.kelas)];
-      }
+      let classes = ALL_CLASSES;
+      if (s.role === "guru" && s.kelasList?.length) classes = s.kelasList;
+      if (s.role === "siswa") classes = [normalizeKelasCode(s.kelas)];
 
       filterP.innerHTML = (s.role === "siswa" ? "" : `<option value="ALL">Semua Kelas</option>`) +
-        classesPertemuan.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
+        classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
+      filterT.innerHTML = (s.role === "siswa" ? "" : `<option value="ALL">Semua Kelas</option>`) +
+        classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
+      const allOption = s.role !== "siswa" ? `<option value="ALL">Semua Kelas Diampu</option>` : "";
+      tugasK.innerHTML = allOption + classes.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
+
       if (s.role === "siswa") {
         filterP.value = normalizeKelasCode(s.kelas);
-      } else if (prevP === "ALL" || classesPertemuan.includes(prevP)) {
-        filterP.value = prevP || "ALL";
-      } else {
-        filterP.value = "ALL";
-      }
-
-      filterT.innerHTML = (s.role === "siswa" ? "" : `<option value="ALL">Semua Kelas</option>`) +
-        classesTugas.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
-      if (s.role === "siswa") {
         filterT.value = normalizeKelasCode(s.kelas);
-      } else if (prevT === "ALL" || classesTugas.includes(prevT)) {
-        filterT.value = prevT || "ALL";
-      } else {
-        filterT.value = "ALL";
-      }
-
-      const allOption = s.role !== "siswa" ? `<option value="ALL">Semua Kelas Diampu</option>` : "";
-      tugasK.innerHTML = allOption + classesFormTugas.map((c) => `<option value="${escapeHtml(c)}">Kelas ${escapeHtml(c)}</option>`).join("");
-      if (s.role !== "siswa" && (prevTugasK === "ALL" || classesFormTugas.includes(prevTugasK))) {
-        tugasK.value = prevTugasK || "ALL";
       }
     }
 
@@ -1907,19 +1829,6 @@
       if (s.role === "siswa") {
         if (!m.visible) return false;
         if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
-        if (state.selectedGuru) {
-          const sgNip = String(state.selectedGuru.nip || "").trim();
-          const sgName = getGuruName(state.selectedGuru).toLowerCase();
-          const sgMapel = String(state.selectedGuru.mapel || "").trim().toLowerCase();
-          const mNip = String(m.nip || m.guruNip || "").trim();
-          const mGuru = String(m.guru || m.guruNama || "").trim().toLowerCase();
-          const mMapel = String(m.mapel || "").trim().toLowerCase();
-          if (mNip || mGuru) {
-            const ownerOk = (sgNip && mNip && sgNip === mNip) || (sgName && mGuru && sgName === mGuru);
-            if (!ownerOk) return false;
-          }
-          if (sgMapel && mMapel && sgMapel !== mMapel) return false;
-        }
       }
       if (s.role === "guru") {
         const mMapel = String(m.mapel || "").trim().toLowerCase();
@@ -2347,27 +2256,19 @@
 
     function openPertemuanModal(id = null) {
   const checklist = document.getElementById("pKelasChecklist");
+  const allowed = state.session?.role === "guru" && state.session.kelasList?.length
+    ? state.session.kelasList
+    : ALL_CLASSES;
+
   const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
   const checkedSet = new Set(existing?.kelasList || []);
 
-  const renderPertemuanKelasChecklist = (mapelFilter = "") => {
-    let allowed = [...ALL_CLASSES].sort(compareKelasCode);
-    if (state.session?.role === "guru") {
-      allowed = getClassesForGuruMapel(state.session.id, mapelFilter || "ALL", state.session.kelasList);
-    } else if (state.session?.role === "admin" && state.adminSelectedGuru) {
-      allowed = getClassesForGuruMapel(state.adminSelectedGuru.nip, mapelFilter || "ALL", state.adminSelectedGuru.kelasList);
-    }
-    const currentChecked = new Set([
-      ...checkedSet,
-      ...[...checklist.querySelectorAll(".p-kelas-cb:checked")].map((cb) => cb.value)
-    ]);
-    checklist.innerHTML = allowed.map((c) => `
-      <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
-        <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${currentChecked.has(c) ? "checked" : ""} />
-        ${escapeHtml(c)}
-      </label>
-    `).join("");
-  };
+  checklist.innerHTML = allowed.map((c) => `
+    <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
+      <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${checkedSet.has(c) ? "checked" : ""} />
+      ${escapeHtml(c)}
+    </label>
+  `).join("");
 
   const guruMapels = String(state.session?.mapel || "")
     .split(",")
@@ -2377,9 +2278,7 @@
   document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
   document.getElementById("pId").value = existing?.id || "";
   const adminGMapel = state.session?.role === "admin" ? state.adminSelectedGuru?.mapelList?.[0] : "";
-  const initialMapelVal = existing?.mapel || guruMapels[0] || adminGMapel || "IPA";
-  document.getElementById("pMapel").value = initialMapelVal;
-  renderPertemuanKelasChecklist(initialMapelVal);
+  document.getElementById("pMapel").value = existing?.mapel || guruMapels[0] || adminGMapel || "IPA";
   document.getElementById("pJudul").value = existing?.judul || "";
   document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
   document.getElementById("pHari").value = existing?.hari || "Senin";
@@ -2431,14 +2330,7 @@
     };
 
     renderChips();
-    pMapelEl.oninput = () => {
-      renderChips();
-      renderPertemuanKelasChecklist(pMapelEl.value.trim());
-    };
-    pMapelEl.onchange = () => {
-      renderChips();
-      renderPertemuanKelasChecklist(pMapelEl.value.trim());
-    };
+    pMapelEl.oninput = renderChips;
   }
 
   const resBox = document.getElementById("pResourcesList");
@@ -2863,9 +2755,6 @@
       state.guruTugasSelectedMapel = String(mapel || "").trim();
       state.guruTugasSelectedKelas = null;
       state.guruTugasSelectedId = null;
-      const tugasMapelInput = document.getElementById("tugasMapel");
-      if (tugasMapelInput) tugasMapelInput.value = state.guruTugasSelectedMapel;
-      populateClassSelects();
       renderTugas();
     }
 
@@ -2873,7 +2762,6 @@
       state.guruTugasSelectedMapel = null;
       state.guruTugasSelectedKelas = null;
       state.guruTugasSelectedId = null;
-      populateClassSelects();
       renderTugas();
     }
 
@@ -2942,7 +2830,6 @@
                 state.guruTugasSelectedKelas = null;
                 state.guruTugasSelectedId = null;
               }
-              populateClassSelects();
               renderTugas();
             };
           });
@@ -3833,58 +3720,23 @@
       return String(a).localeCompare(String(b), "id", { numeric: true });
     }
 
-    function sortTeachersList(list = []) {
-      return [...list].sort((a, b) => {
-        const na = Number(a.no);
-        const nb = Number(b.no);
-        const va = Number.isFinite(na) && na > 0;
-        const vb = Number.isFinite(nb) && nb > 0;
-        if (va && vb && na !== nb) return na - nb;
-        if (va && !vb) return -1;
-        if (!va && vb) return 1;
-        return getGuruName(a).localeCompare(getGuruName(b), "id", { sensitivity: "base" });
-      });
-    }
-
-    function deduplicateTeachersList(list = []) {
-      const map = new Map();
-      (list || []).forEach((rawT, idx) => {
-        const t = normalizeTeacher(rawT, idx);
-        if (!t.name && !t.nip) return;
-        const key = teacherDocKey(t);
-        if (!map.has(key)) {
-          map.set(key, t);
-        } else {
-          const prev = map.get(key);
-          const pickNew = (Number(t.no) > 0 && !(Number(prev.no) > 0)) ||
-                          (String(t.kelas || "").length > String(prev.kelas || "").length);
-          if (pickNew) map.set(key, { ...prev, ...t });
-        }
-      });
-      return sortTeachersList([...map.values()]);
-    }
-
     function sortStudentsList(list = []) {
       return [...list].sort((a, b) => {
-        const kc = compareKelasCode(normalizeKelasCode(a.kelas || ""), normalizeKelasCode(b.kelas || ""));
+        const oa = Number.isFinite(Number(a.orderNo)) ? Number(a.orderNo) : null;
+        const ob = Number.isFinite(Number(b.orderNo)) ? Number(b.orderNo) : null;
+        if (oa !== null && ob !== null && oa !== ob) return oa - ob;
+        if (oa !== null && ob === null) return -1;
+        if (oa === null && ob !== null) return 1;
+        const kc = compareKelasCode(a.kelas || "", b.kelas || "");
         if (kc !== 0) return kc;
-        const oa = Number(a.orderNo);
-        const ob = Number(b.orderNo);
-        const va = Number.isFinite(oa) && oa > 0;
-        const vb = Number.isFinite(ob) && ob > 0;
-        if (va && vb && oa !== ob) return oa - ob;
-        if (va && !vb) return -1;
-        if (!va && vb) return 1;
         return String(a.nama || "").localeCompare(String(b.nama || ""), "id", { sensitivity: "base" });
       });
     }
 
     // ADMIN MASTER (KHUSUS ADMIN)
     function renderAdminMaster() {
-      const sortedTeachers = sortTeachersList(state.teachers);
-      const uniqueGuruCount = getGroupedTeachersForAdmin().length;
-      document.getElementById("adminGuruCount").textContent = `Daftar Guru Resmi (${uniqueGuruCount} Guru • ${sortedTeachers.length} Baris Mapel)`;
-      document.getElementById("adminGuruBody").innerHTML = sortedTeachers.map((rawT, i) => {
+      document.getElementById("adminGuruCount").textContent = `Daftar Guru Resmi (${state.teachers.length})`;
+      document.getElementById("adminGuruBody").innerHTML = state.teachers.map((rawT, i) => {
         const t = normalizeTeacher(rawT, i);
         return `
           <tr>
@@ -4001,10 +3853,8 @@
       if (cloudReady) {
         isMasterSyncRunning = true;
         try {
-          showToast("Membersihkan data guru lama/duplikat di Appwrite...", "info");
-          await deleteCollectionDocs(state.cloudCfg.colTeachers, "guru lama");
           showToast(`Mengunggah ${state.teachers.length} data guru ke Appwrite (mode aman anti-429)...`, "info");
-          const existingTeacherIds = new Set();
+          const existingTeacherIds = await fetchExistingDocIds(state.cloudCfg.colTeachers);
           let ok = 0;
           let fail = 0;
           await runInBatches(state.teachers, 3, async (t) => {
@@ -4063,9 +3913,7 @@
         if (!nisn || !nama) return;
         const existing = seenNisn.get(nisn);
         const rawNo = Number(r.NO ?? r.no);
-        const ord = mergeMode
-          ? (existing?.orderNo ?? (Number.isFinite(rawNo) && rawNo > 0 ? rawNo : maxOrder + idx + 1))
-          : (Number.isFinite(rawNo) && rawNo > 0 ? rawNo : idx + 1);
+        const ord = existing?.orderNo ?? (Number.isFinite(rawNo) && rawNo > 0 ? rawNo : maxOrder + idx + 1);
         const entry = { nisn, nama, kelas, orderNo: ord };
         seenNisn.set(nisn, entry);
         importedMap.set(nisn, entry);
