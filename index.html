@@ -849,7 +849,7 @@
 
     function safeUrl(url = "") {
       const u = String(url).trim();
-      if (/^(https?:\/\/|data:image\/|data:video\/|data:application\/pdf|data:application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document|data:application\/msword)/i.test(u)) return u;
+      if (/^(https?:\/\/|data:image\/|data:video\/|data:application\/pdf|data:application\/vnd\.openxmlformats-officedocument\.|data:application\/msword|data:application\/vnd\.ms-powerpoint|data:application\/vnd\.ms-excel)/i.test(u)) return u;
       return "#";
     }
 
@@ -999,27 +999,8 @@
     }
 
     let lastCloudError = "";
-    let isMasterSyncRunning = false;
 
-    function sleep(ms) {
-      return new Promise((r) => setTimeout(r, ms));
-    }
-
-    function getRetryAfterMs(err, attempt) {
-      const headerVal = err?.response?.headers?.get?.("retry-after") || err?.headers?.["retry-after"];
-      const sec = Number(headerVal);
-      if (Number.isFinite(sec) && sec > 0) return Math.min(sec * 1000, 15000);
-      const jitter = Math.floor(Math.random() * 400);
-      return Math.min(1200 * Math.pow(2, attempt - 1) + jitter, 15000);
-    }
-
-    function isRateLimitError(err) {
-      const code = Number(err?.code ?? err?.status ?? 0);
-      const msg = String(err?.message || err || "").toLowerCase();
-      return code === 429 || msg.includes("429") || msg.includes("rate limit") || msg.includes("too many");
-    }
-
-    async function upsertCloudDoc(collectionId, itemId, dataObj, retries = 5, knownExistingIds = null) {
+    async function upsertCloudDoc(collectionId, itemId, dataObj, retries = 3) {
       lastCloudError = "";
       if (!cloudReady || !appwriteDatabases) {
         lastCloudError = "Appwrite belum terhubung.";
@@ -1044,82 +1025,25 @@
         docData.kelas = normalizeKelasCode(dataObj.kelas || "");
         docData.password = String(dataObj.password || dataObj.nisn || "").trim();
       }
-
-      const preferCreate = knownExistingIds instanceof Set && !knownExistingIds.has(safeId);
-
       for (let attempt = 1; attempt <= retries; attempt++) {
         try {
-          if (preferCreate) {
-            await appwriteDatabases.createDocument(cfg.databaseId, collectionId, safeId, docData);
-            knownExistingIds.add(safeId);
-          } else {
-            await appwriteDatabases.updateDocument(cfg.databaseId, collectionId, safeId, docData);
-          }
+          await appwriteDatabases.updateDocument(cfg.databaseId, collectionId, safeId, docData);
           return true;
-        } catch (firstErr) {
-          if (isRateLimitError(firstErr)) {
-            lastCloudError = "Rate limit Appwrite (429). Menunggu backoff...";
-            if (attempt === retries) return false;
-            await sleep(getRetryAfterMs(firstErr, attempt));
-            continue;
-          }
+        } catch (updErr) {
           try {
-            if (preferCreate) {
-              await appwriteDatabases.updateDocument(cfg.databaseId, collectionId, safeId, docData);
-              knownExistingIds.add(safeId);
-            } else {
-              await appwriteDatabases.createDocument(cfg.databaseId, collectionId, safeId, docData);
-              if (knownExistingIds instanceof Set) knownExistingIds.add(safeId);
-            }
+            await appwriteDatabases.createDocument(cfg.databaseId, collectionId, safeId, docData);
             return true;
-          } catch (secondErr) {
-            lastCloudError = secondErr?.message || firstErr?.message || String(secondErr);
-            if (isRateLimitError(secondErr)) {
-              if (attempt === retries) return false;
-              await sleep(getRetryAfterMs(secondErr, attempt));
-              continue;
-            }
+          } catch (err) {
+            lastCloudError = err?.message || updErr?.message || String(err);
             if (attempt === retries) {
-              console.warn("Appwrite upsert error:", safeId, secondErr);
+              console.warn("Appwrite upsert error:", safeId, err);
               return false;
             }
-            await sleep(350 * attempt);
+            await new Promise((r) => setTimeout(r, 250 * attempt));
           }
         }
       }
       return false;
-    }
-
-    async function fetchExistingDocIds(collectionId) {
-      const ids = new Set();
-      if (!cloudReady || !appwriteDatabases || !collectionId) return ids;
-      const cfg = state.cloudCfg;
-      const { Query } = window.Appwrite;
-      let offset = 0;
-      const pageSize = 100;
-      while (true) {
-        let res = null;
-        for (let attempt = 1; attempt <= 4; attempt++) {
-          try {
-            res = await appwriteDatabases.listDocuments(cfg.databaseId, collectionId, [
-              Query.limit(pageSize),
-              Query.offset(offset),
-              Query.select(["$id"])
-            ]);
-            break;
-          } catch (err) {
-            if (attempt === 4) return ids;
-            await sleep(isRateLimitError(err) ? getRetryAfterMs(err, attempt) : 300 * attempt);
-          }
-        }
-        const docs = res?.documents || [];
-        if (!docs.length) break;
-        docs.forEach((d) => { if (d.$id) ids.add(d.$id); });
-        offset += docs.length;
-        if (docs.length < pageSize || offset >= Number(res?.total || 0)) break;
-        await sleep(120);
-      }
-      return ids;
     }
 
     async function syncFromCloud(showMsg = false) {
@@ -1256,50 +1180,23 @@
 
     async function pushAllMasterToCloud() {
       if (!cloudReady) return showToast("Appwrite belum terhubung.", "error");
-      if (isMasterSyncRunning) return showToast("Proses sinkronisasi ke Appwrite sedang berjalan, harap tunggu...", "info");
-      isMasterSyncRunning = true;
       const cfg = state.cloudCfg;
-      try {
-        showToast("Memeriksa dokumen yang sudah ada di Appwrite...", "info");
-        const [existingTeacherIds, existingStudentIds] = await Promise.all([
-          fetchExistingDocIds(cfg.colTeachers),
-          fetchExistingDocIds(cfg.colStudents)
-        ]);
-
-        let tOk = 0;
-        let tFail = 0;
-        await runInBatches(state.teachers, 3, async (rawT) => {
-          const t = normalizeTeacher(rawT);
-          const sent = await upsertCloudDoc(cfg.colTeachers, teacherDocKey(t), t, 5, existingTeacherIds);
-          if (sent) tOk++; else tFail++;
-        }, null, 350);
-
-        let sOk = 0;
-        let sFail = 0;
-        await runInBatches(state.students, 3, async (s, idx) => {
-          const sent = await upsertCloudDoc(
-            cfg.colStudents,
-            s.nisn || `stu_${idx}_${docId()}`,
-            { ...s, kelas: normalizeKelasCode(s.kelas) },
-            5,
-            existingStudentIds
-          );
-          if (sent) sOk++; else sFail++;
-        }, (done, total) => {
-          if (done === total || done % 30 === 0) {
-            showToast(`Sinkron siswa ke Appwrite: ${done}/${total} (OK: ${sOk}, Gagal: ${sFail})`, "info");
-          }
-        }, 400);
-
-        const hasErr = tFail > 0 || sFail > 0;
-        showToast(
-          `Kirim Appwrite selesai • Guru: ${tOk}/${state.teachers.length}, Siswa: ${sOk}/${state.students.length}` +
-          (hasErr ? ` (Gagal: ${tFail + sFail} — tunggu 1-2 menit lalu ulangi)` : ""),
-          hasErr ? "error" : "success"
-        );
-      } finally {
-        isMasterSyncRunning = false;
-      }
+      showToast("Mengirim data guru & siswa ke Appwrite...", "info");
+      await runInBatches(state.teachers, 10, async (rawT) => {
+        const t = normalizeTeacher(rawT);
+        await upsertCloudDoc(cfg.colTeachers, teacherDocKey(t), t);
+      });
+      await runInBatches(state.students, 10, async (s, idx) => {
+        await upsertCloudDoc(cfg.colStudents, s.nisn || `stu_${idx}_${docId()}`, {
+          ...s,
+          kelas: normalizeKelasCode(s.kelas)
+        });
+      }, (done, total) => {
+        if (done === total || done % 50 === 0) {
+          showToast(`Sinkron siswa ke Appwrite: ${done}/${total}`, "info");
+        }
+      });
+      showToast("Data master guru & siswa dikirim ke Appwrite.", "success");
     }
 
     // AUTH
@@ -1690,8 +1587,9 @@
     function onMapelFilterChange() {
       if (state.selectedGuru) {
         const currentM = document.getElementById("filterPertemuanMapel").value;
-        if (currentM !== state.selectedGuru.mapel) state.selectedGuru = null;
-      state.adminSelectedGuru = null;
+        if (currentM !== state.selectedGuru.mapel) {
+          state.selectedGuru = null;
+        }
         renderSiswaGuruChips();
       }
       renderPertemuan();
@@ -2537,7 +2435,7 @@
       saveJson(STORAGE_KEYS.meetings, state.meetings);
       if (cloudReady && appwriteDatabases) {
         try {
-          await appwriteDatabases.deleteDocument(state.cloudCfg.databaseId, state.cloudCfg.colMeetings, id);
+          await appwriteDatabases.deleteDocument(state.cloudCfg.databaseId, state.cloudCfg.colMeetings, makeSafeDocId(id));
         } catch {}
       }
       renderPertemuan();
@@ -2608,19 +2506,21 @@
 
       const prevAssignments = [...(state.assignments || [])];
       const prevSubmissions = [...(state.submissions || [])];
-      const relatedSubs = prevSubmissions.filter((sub) => String(sub.tugasId) === String(id));
+      const targetTugas = prevAssignments.find((item) => String(item.id).trim() === String(id).trim() || String(item._docId || "").trim() === String(id).trim());
+      const relatedSubs = prevSubmissions.filter((sub) => targetTugas ? matchTugasRecord(sub, targetTugas) : String(sub.tugasId || "").trim() === String(id).trim());
 
-      state.assignments = prevAssignments.filter((item) => String(item.id) !== String(id));
-      state.submissions = prevSubmissions.filter((sub) => String(sub.tugasId) !== String(id));
+      state.assignments = prevAssignments.filter((item) => String(item.id).trim() !== String(id).trim());
+      state.submissions = prevSubmissions.filter((sub) => !(targetTugas ? matchTugasRecord(sub, targetTugas) : String(sub.tugasId || "").trim() === String(id).trim()));
       saveJson(STORAGE_KEYS.assignments, state.assignments);
       saveJson(STORAGE_KEYS.submissions, state.submissions);
 
       if (cloudReady && appwriteDatabases) {
         try {
+          const assignDocId = targetTugas?._docId || makeSafeDocId(id);
           await appwriteDatabases.deleteDocument(
             state.cloudCfg.databaseId,
             state.cloudCfg.colAssignments,
-            id
+            assignDocId
           );
           for (const sub of relatedSubs) {
             if (cloudReady && appwriteStorage) {
@@ -2630,12 +2530,13 @@
                 }
               }
             }
-            if (sub.id) {
+            const subDocId = sub._docId || (sub.id ? makeSafeDocId(sub.id) : "");
+            if (subDocId) {
               try {
                 await appwriteDatabases.deleteDocument(
                   state.cloudCfg.databaseId,
                   state.cloudCfg.colSubmissions,
-                  sub.id
+                  subDocId
                 );
               } catch {}
             }
@@ -2735,6 +2636,20 @@
           : "Tugas diterbitkan.",
         "success"
       );
+    }
+
+    function matchTugasRecord(sub, t) {
+      if (!sub || !t) return false;
+      const subTid = String(sub.tugasId || "").trim();
+      if (!subTid) return false;
+      const tId = String(t.id || "").trim();
+      const tDocId = String(t._docId || "").trim();
+      return (tId && subTid === tId) || (tDocId && subTid === tDocId);
+    }
+
+    function matchSubmissionOwner(sub, siswaNisn) {
+      if (!sub) return false;
+      return String(sub.siswaNisn || "").trim() === String(siswaNisn || "").trim();
     }
 
     function normalizeAttachments(sub) {
@@ -2892,9 +2807,7 @@
         return;
       }
 
-      const matchTugas = (sub, t) =>
-        String(sub.tugasId || "").trim() === String(t.id || "").trim() ||
-        (t._docId && String(sub.tugasId || "").trim() === String(t._docId).trim());
+      const matchTugas = (sub, t) => matchTugasRecord(sub, t);
 
       const renderTugasCard = (t, compact = false) => {
         const subs = state.submissions.filter((sub) =>
@@ -3019,13 +2932,16 @@
         `;
       };
 
-      // Mode Guru: Jika mengajar > 1 mapel, seleksi per Mapel -> Kelas -> Tugas; jika 1 mapel, langsung Kelas -> Tugas
-      if (s.role === "guru") {
-        const sessNip = String(s.nip || s.id || "").trim();
+      // Mode Guru & Admin (saat memilih guru tertentu): kelompokkan bertingkat per Kelas -> Tugas agar mudah dipantau
+      if (s.role === "guru" || (s.role === "admin" && state.adminSelectedGuru)) {
+        const targetGuru = s.role === "admin" ? state.adminSelectedGuru : null;
+        const sessNip = String(targetGuru?.nip || s.nip || s.id || "").trim();
         const guruRows = (state.teachers || []).filter((t) => String(t.nip || "").trim() === sessNip);
+        const baseMapelStr = targetGuru ? (targetGuru.mapelList || []).join(",") : (s.mapel || "");
+        const baseKelasList = targetGuru ? (targetGuru.kelasList || []) : (s.kelasList || []);
         const mapelList = [
           ...new Set([
-            ...String(s.mapel || "").split(",").map((x) => x.trim()).filter(Boolean),
+            ...String(baseMapelStr || "").split(",").map((x) => x.trim()).filter(Boolean),
             ...list.map((t) => String(t.mapel || "").trim()).filter(Boolean)
           ])
         ];
@@ -3041,16 +2957,16 @@
             .map((t) => normalizeKelasCode(t.kelas));
           const merged = [...new Set([...fromTeachers, ...fromAssignments].filter(Boolean))];
           if (merged.length) return merged.sort(compareKelasCode);
-          return s.kelasList?.length
-            ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
+          return baseKelasList?.length
+            ? [...new Set(baseKelasList.map(normalizeKelasCode))].sort(compareKelasCode)
             : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode);
         };
 
         const buildClassGroups = (mpFilter = null) => {
           const mpLower = mpFilter ? String(mpFilter).trim().toLowerCase() : null;
           const classOrder = mpFilter ? getClassesForMapel(mpFilter) : (
-            s.kelasList?.length
-              ? [...new Set(s.kelasList.map(normalizeKelasCode))].sort(compareKelasCode)
+            baseKelasList?.length
+              ? [...new Set(baseKelasList.map(normalizeKelasCode))].sort(compareKelasCode)
               : [...new Set(list.map((t) => normalizeKelasCode(t.kelas)))].sort(compareKelasCode)
           );
 
@@ -3254,15 +3170,15 @@
     }
 
     function openUploadTugasModal(tugasId) {
-      const t = state.assignments.find((x) => x.id === tugasId);
+      const t = state.assignments.find((x) => String(x.id).trim() === String(tugasId).trim() || String(x._docId || "").trim() === String(tugasId).trim());
       if (!t) return;
       uploadQueue = [];
-      document.getElementById("uploadTugasId").value = tugasId;
+      document.getElementById("uploadTugasId").value = t.id;
       document.getElementById("uploadTugasTitle").textContent = `${t.mapel} — ${t.judul}`;
       document.getElementById("uploadTugasFileInput").value = "";
       const photoInp = document.getElementById("uploadTugasPhotoInput");
       if (photoInp) photoInp.value = "";
-      const existing = state.submissions.find((sub) => sub.tugasId === tugasId && sub.siswaNisn === state.session.id);
+      const existing = state.submissions.find((sub) => matchTugasRecord(sub, t) && matchSubmissionOwner(sub, state.session.id));
       document.getElementById("uploadTugasNote").value = existing?.note || "";
       renderUploadQueue();
       document.getElementById("uploadTugasModal").classList.remove("hidden");
@@ -3368,10 +3284,15 @@
       btn.textContent = "Mengunggah...";
 
       try {
-        const tugasId = document.getElementById("uploadTugasId").value;
+        const tugasId = String(document.getElementById("uploadTugasId").value || "").trim();
         const note = document.getElementById("uploadTugasNote").value.trim();
         const s = state.session;
-        const existingIdx = state.submissions.findIndex((sub) => sub.tugasId === tugasId && sub.siswaNisn === s.id);
+        const targetTugas = state.assignments.find((x) => String(x.id).trim() === tugasId || String(x._docId || "").trim() === tugasId);
+        const canonicalTugasId = targetTugas?.id || tugasId;
+        const existingIdx = state.submissions.findIndex((sub) =>
+          (targetTugas ? matchTugasRecord(sub, targetTugas) : String(sub.tugasId || "").trim() === tugasId) &&
+          matchSubmissionOwner(sub, s.id)
+        );
         const existing = existingIdx >= 0 ? state.submissions[existingIdx] : null;
 
         if (!uploadQueue.length && !note && !existing) {
@@ -3415,9 +3336,9 @@
 
         const mergedAtts = [...(existing ? normalizeAttachments(existing) : []), ...newAtts];
         const subObj = {
-          id: existing?.id || `sub_${tugasId}_${s.id}`,
-          tugasId,
-          siswaNisn: s.id,
+          id: existing?.id || `sub_${canonicalTugasId}_${s.id}`,
+          tugasId: canonicalTugasId,
+          siswaNisn: String(s.id || "").trim(),
           siswaNama: s.name,
           kelas: s.kelas,
           note,
@@ -3461,7 +3382,11 @@
     }
 
     function openNilaiTugasModal(tugasId, siswaNisn) {
-      const sub = state.submissions.find((x) => x.tugasId === tugasId && x.siswaNisn === siswaNisn);
+      const targetT = state.assignments.find((t) => String(t.id).trim() === String(tugasId).trim() || String(t._docId || "").trim() === String(tugasId).trim());
+      const sub = state.submissions.find((x) =>
+        (targetT ? matchTugasRecord(x, targetT) : String(x.tugasId || "").trim() === String(tugasId).trim()) &&
+        matchSubmissionOwner(x, siswaNisn)
+      );
       if (!sub) return;
       document.getElementById("nilaiTugasId").value = tugasId;
       document.getElementById("nilaiSiswaNisn").value = siswaNisn;
@@ -3485,7 +3410,11 @@
       }
       const feedback = document.getElementById("nilaiFeedbackInput").value.trim();
 
-      const idx = state.submissions.findIndex((x) => x.tugasId === tugasId && x.siswaNisn === siswaNisn);
+      const targetT = state.assignments.find((t) => String(t.id).trim() === String(tugasId).trim() || String(t._docId || "").trim() === String(tugasId).trim());
+      const idx = state.submissions.findIndex((x) =>
+        (targetT ? matchTugasRecord(x, targetT) : String(x.tugasId || "").trim() === String(tugasId).trim()) &&
+        matchSubmissionOwner(x, siswaNisn)
+      );
       if (idx < 0) return;
 
       const updated = {
@@ -3504,7 +3433,11 @@
     }
 
     async function cleanSubmissionFiles(tugasId, siswaNisn) {
-      const idx = state.submissions.findIndex((x) => x.tugasId === tugasId && x.siswaNisn === siswaNisn);
+      const targetT = state.assignments.find((t) => String(t.id).trim() === String(tugasId).trim() || String(t._docId || "").trim() === String(tugasId).trim());
+      const idx = state.submissions.findIndex((x) =>
+        (targetT ? matchTugasRecord(x, targetT) : String(x.tugasId || "").trim() === String(tugasId).trim()) &&
+        matchSubmissionOwner(x, siswaNisn)
+      );
       if (idx < 0) return;
       const sub = state.submissions[idx];
       if (cloudReady && appwriteStorage) {
@@ -3566,8 +3499,10 @@
         return showToast("Tidak ada tugas yang cocok untuk dihapus.", "info");
       }
 
-      const targetIds = new Set(targets.map((t) => String(t.id)));
-      const relatedSubs = (state.submissions || []).filter((sub) => targetIds.has(String(sub.tugasId)));
+      const targetIds = new Set(
+        targets.flatMap((t) => [String(t.id || "").trim(), String(t._docId || "").trim()]).filter(Boolean)
+      );
+      const relatedSubs = (state.submissions || []).filter((sub) => targetIds.has(String(sub.tugasId || "").trim()));
       const scopeLabel = kFilter === "ALL"
         ? (s.role === "admin" && state.adminSelectedGuru ? `guru ${state.adminSelectedGuru.name}` : "semua kelas yang tampil")
         : `Kelas ${kFilter}`;
@@ -3581,8 +3516,8 @@
       const prevAssignments = [...state.assignments];
       const prevSubmissions = [...state.submissions];
 
-      state.assignments = state.assignments.filter((t) => !targetIds.has(String(t.id)));
-      state.submissions = state.submissions.filter((sub) => !targetIds.has(String(sub.tugasId)));
+      state.assignments = state.assignments.filter((t) => !targetIds.has(String(t.id || "").trim()) && !targetIds.has(String(t._docId || "").trim()));
+      state.submissions = state.submissions.filter((sub) => !targetIds.has(String(sub.tugasId || "").trim()));
       saveJson(STORAGE_KEYS.assignments, state.assignments);
       saveJson(STORAGE_KEYS.submissions, state.submissions);
 
@@ -3790,16 +3725,12 @@
     async function importGuruExcel(e) {
       const file = e.target.files?.[0];
       if (!file) return;
-      if (isMasterSyncRunning) {
-        e.target.value = "";
-        return showToast("Proses sinkronisasi ke Appwrite sedang berjalan, harap tunggu...", "info");
-      }
       const rows = await readExcelRows(file);
 
       let lastNo = "";
       let lastName = "";
       let lastNip = "";
-      const dedupMap = new Map();
+      const parsed = [];
 
       rows.forEach((r, i) => {
         const rawNo = String(r.NO ?? "").trim();
@@ -3834,40 +3765,27 @@
           const kelas = parseKelasList(kelasRaw).join(", ");
           if (!lastName || !lastNip || !mapel) continue;
 
-          const entry = {
+          parsed.push({
             no: lastNo || i + 1,
             name: lastName,
             nip: lastNip,
             mapel,
             kelas
-          };
-          dedupMap.set(teacherDocKey(entry), entry);
+          });
         }
       });
 
-      const parsed = [...dedupMap.values()];
       state.teachers = parsed;
       saveJson(STORAGE_KEYS.teachers, state.teachers);
       renderAll();
-
       if (cloudReady) {
-        isMasterSyncRunning = true;
-        try {
-          showToast(`Mengunggah ${state.teachers.length} data guru ke Appwrite (mode aman anti-429)...`, "info");
-          const existingTeacherIds = await fetchExistingDocIds(state.cloudCfg.colTeachers);
-          let ok = 0;
-          let fail = 0;
-          await runInBatches(state.teachers, 3, async (t) => {
-            const sent = await upsertCloudDoc(state.cloudCfg.colTeachers, teacherDocKey(t), t, 5, existingTeacherIds);
-            if (sent) ok++; else fail++;
-          }, null, 350);
-          showToast(
-            `Impor guru selesai: ${state.teachers.length} data (Cloud: ${ok}/${state.teachers.length}${fail ? `, Gagal: ${fail}` : ""}).`,
-            fail ? "error" : "success"
-          );
-        } finally {
-          isMasterSyncRunning = false;
-        }
+        showToast(`Mengunggah ${state.teachers.length} data guru ke Appwrite...`, "info");
+        let ok = 0;
+        await runInBatches(state.teachers, 10, async (t) => {
+          const sent = await upsertCloudDoc(state.cloudCfg.colTeachers, teacherDocKey(t), t);
+          if (sent) ok++;
+        });
+        showToast(`Impor guru selesai: ${state.teachers.length} data (Cloud: ${ok} tersinkron).`, "success");
       } else {
         showToast(`Impor ${state.teachers.length} entri guru/mapel berhasil (lokal).`, "success");
       }
@@ -3877,10 +3795,6 @@
     async function importSiswaExcel(e) {
       const file = e.target.files?.[0];
       if (!file) return;
-      if (isMasterSyncRunning) {
-        e.target.value = "";
-        return showToast("Proses sinkronisasi ke Appwrite sedang berjalan, harap tunggu...", "info");
-      }
       const rows = await readExcelRows(file);
       const prevCount = state.students.length;
       const mergeMode = prevCount > 0
@@ -3905,7 +3819,7 @@
         });
       }
 
-      const importedMap = new Map();
+      const importedList = [];
       rows.forEach((r, idx) => {
         const nisn = String(r.NISN ?? r.nisn ?? "").trim();
         const nama = String(r["NAMA SISWA"] ?? r.NAMA ?? r.nama ?? "").trim();
@@ -3916,10 +3830,9 @@
         const ord = existing?.orderNo ?? (Number.isFinite(rawNo) && rawNo > 0 ? rawNo : maxOrder + idx + 1);
         const entry = { nisn, nama, kelas, orderNo: ord };
         seenNisn.set(nisn, entry);
-        importedMap.set(nisn, entry);
+        importedList.push(entry);
       });
 
-      const importedList = [...importedMap.values()];
       state.students = sortStudentsList([...seenNisn.values()]);
       saveJson(STORAGE_KEYS.students, state.students);
       renderAll();
@@ -3928,58 +3841,33 @@
       const modeLabel = mergeMode ? "digabungkan" : "ditimpa";
 
       if (cloudReady) {
-        isMasterSyncRunning = true;
-        try {
-          if (!mergeMode && prevCount > 0) {
-            showToast("Membersihkan data siswa lama di Appwrite sebelum menimpa...", "info");
-            await deleteCollectionDocs(state.cloudCfg.colStudents, "siswa lama");
+        showToast(`Mengunggah ${uploadTargets.length} data siswa (${modeLabel}) ke Appwrite...`, "info");
+        let ok = 0;
+        await runInBatches(uploadTargets, 10, async (s, idx) => {
+          const sent = await upsertCloudDoc(state.cloudCfg.colStudents, s.nisn || `stu_${idx}`, s);
+          if (sent) ok++;
+        }, (done, total) => {
+          if (done === total || done % 60 === 0) {
+            showToast(`Impor siswa ke Appwrite: ${done}/${total}...`, "info");
           }
-          showToast(`Mengunggah ${uploadTargets.length} data siswa (${modeLabel}) ke Appwrite (mode aman anti-429)...`, "info");
-          const existingStudentIds = mergeMode ? await fetchExistingDocIds(state.cloudCfg.colStudents) : new Set();
-          let ok = 0;
-          let fail = 0;
-          await runInBatches(uploadTargets, 3, async (s, idx) => {
-            const sent = await upsertCloudDoc(
-              state.cloudCfg.colStudents,
-              s.nisn || `stu_${idx}`,
-              s,
-              5,
-              existingStudentIds
-            );
-            if (sent) ok++; else fail++;
-          }, (done, total) => {
-            if (done === total || done % 30 === 0) {
-              showToast(`Impor siswa ke Appwrite: ${done}/${total} (OK: ${ok}, Gagal: ${fail})...`, "info");
-            }
-          }, 400);
-          showToast(
-            `Impor siswa ${modeLabel}: total ${state.students.length} siswa (Cloud: ${ok}/${uploadTargets.length}${fail ? `, Gagal: ${fail}` : ""}).`,
-            fail ? "error" : "success"
-          );
-        } finally {
-          isMasterSyncRunning = false;
-        }
+        });
+        showToast(`Impor siswa ${modeLabel}: total ${state.students.length} siswa (Cloud: ${ok}/${uploadTargets.length} tersinkron).`, "success");
       } else {
         showToast(`Impor siswa ${modeLabel}: total ${state.students.length} siswa (lokal).`, "success");
       }
       e.target.value = "";
     }
 
-    async function runInBatches(items, batchSize, worker, onProgress, delayMs = 400) {
+    async function runInBatches(items, batchSize, worker, onProgress, delayMs = 100) {
       const total = items.length;
       let done = 0;
       for (let i = 0; i < total; i += batchSize) {
         const chunk = items.slice(i, i + batchSize);
-        for (let idx = 0; idx < chunk.length; idx++) {
-          await worker(chunk[idx], i + idx);
-          if (idx < chunk.length - 1 && delayMs > 0) {
-            await sleep(Math.min(delayMs, 250));
-          }
-        }
+        await Promise.all(chunk.map((item, idx) => worker(item, i + idx)));
         done += chunk.length;
         if (onProgress) onProgress(done, total);
         if (i + batchSize < total && delayMs > 0) {
-          await sleep(delayMs);
+          await new Promise((r) => setTimeout(r, delayMs));
         }
       }
     }
@@ -3990,72 +3878,51 @@
       const { Query } = window.Appwrite;
       let deleted = 0;
       while (true) {
-        let res = null;
-        for (let attempt = 1; attempt <= 4; attempt++) {
-          try {
-            res = await appwriteDatabases.listDocuments(cfg.databaseId, collectionId, [Query.limit(100), Query.offset(0)]);
-            break;
-          } catch (err) {
-            if (attempt === 4) throw err;
-            await sleep(isRateLimitError(err) ? getRetryAfterMs(err, attempt) : 300 * attempt);
-          }
-        }
-        const docs = res?.documents || [];
+        const res = await appwriteDatabases.listDocuments(cfg.databaseId, collectionId, [Query.limit(100), Query.offset(0)]);
+        const docs = res.documents || [];
         if (!docs.length) break;
-        await runInBatches(docs, 3, async (doc) => {
-          for (let attempt = 1; attempt <= 5; attempt++) {
+        await runInBatches(docs, 15, async (doc) => {
+          for (let attempt = 1; attempt <= 3; attempt++) {
             try {
               await appwriteDatabases.deleteDocument(cfg.databaseId, collectionId, doc.$id);
               deleted++;
               return;
             } catch (err) {
-              if (attempt === 5) {
+              if (attempt === 3) {
                 console.warn("Gagal hapus dokumen Appwrite:", doc.$id, err);
               } else {
-                await sleep(isRateLimitError(err) ? getRetryAfterMs(err, attempt) : 300 * attempt);
+                await new Promise((r) => setTimeout(r, 200 * attempt));
               }
             }
           }
-        }, null, 350);
+        }, null, 60);
         showToast(`Menghapus ${label} di Appwrite: ${deleted} terhapus...`, "info");
       }
       return deleted;
     }
 
     async function clearAllGuruData() {
-      if (isMasterSyncRunning) return showToast("Proses sinkronisasi sedang berjalan, harap tunggu...", "info");
       if (!confirm("Hapus SEMUA data guru di aplikasi dan Appwrite agar siap diimpor ulang?")) return;
       if (!confirm("Konfirmasi kedua: seluruh dokumen di koleksi Guru Appwrite akan dihapus permanen. Lanjutkan?")) return;
-      isMasterSyncRunning = true;
-      try {
-        showToast("Memulai penghapusan data guru di Appwrite...", "info");
-        const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colTeachers, "guru");
-        state.teachers = [];
-        saveJson(STORAGE_KEYS.teachers, state.teachers);
-        state.selectedGuru = null;
-        state.adminSelectedGuru = null;
-        renderAll();
-        showToast(`Data guru dihapus (Lokal: kosong, Appwrite: ${deletedCloud} dokumen). Siap impor ulang.`, "success");
-      } finally {
-        isMasterSyncRunning = false;
-      }
+      showToast("Memulai penghapusan data guru di Appwrite...", "info");
+      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colTeachers, "guru");
+      state.teachers = [];
+      saveJson(STORAGE_KEYS.teachers, state.teachers);
+      state.selectedGuru = null;
+      state.adminSelectedGuru = null;
+      renderAll();
+      showToast(`Data guru dihapus (Lokal: kosong, Appwrite: ${deletedCloud} dokumen). Siap impor ulang.`, "success");
     }
 
     async function clearAllSiswaData() {
-      if (isMasterSyncRunning) return showToast("Proses sinkronisasi sedang berjalan, harap tunggu...", "info");
       if (!confirm("Hapus SEMUA data siswa di aplikasi dan Appwrite agar siap diimpor ulang?")) return;
       if (!confirm("Konfirmasi kedua: seluruh dokumen di koleksi Siswa Appwrite akan dihapus permanen. Lanjutkan?")) return;
-      isMasterSyncRunning = true;
-      try {
-        showToast("Memulai penghapusan data siswa di Appwrite...", "info");
-        const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colStudents, "siswa");
-        state.students = [];
-        saveJson(STORAGE_KEYS.students, state.students);
-        renderAll();
-        showToast(`Data siswa dihapus (Lokal: kosong, Appwrite: ${deletedCloud} dokumen). Siap impor ulang.`, "success");
-      } finally {
-        isMasterSyncRunning = false;
-      }
+      showToast("Memulai penghapusan data siswa di Appwrite...", "info");
+      const deletedCloud = await deleteCollectionDocs(state.cloudCfg.colStudents, "siswa");
+      state.students = [];
+      saveJson(STORAGE_KEYS.students, state.students);
+      renderAll();
+      showToast(`Data siswa dihapus (Lokal: kosong, Appwrite: ${deletedCloud} dokumen). Siap impor ulang.`, "success");
     }
 
     function resetGuruDefault() {
