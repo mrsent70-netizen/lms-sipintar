@@ -17,7 +17,7 @@
       body { background: #fff !important; }
       .print-sheet { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
     }
-       .brand-grad { background: linear-gradient(135deg, #1d4ed8 0%, #1e63d6 50%, #0284c7 100%); }
+    .brand-grad { background: linear-gradient(135deg, #1d4ed8 0%, #1e63d6 50%, #0284c7 100%); }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
@@ -26,7 +26,7 @@
   <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm no-print"></div>
 
   <!-- LOGIN SCREEN -->
-    <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-sky-50 to-blue-100">
+  <div id="loginScreen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-sky-50 to-blue-100">
     <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
       <div class="p-6 text-white brand-grad flex items-center gap-3.5">
         <img id="loginLogoImg" src="" alt="Logo SMP Negeri 13 Bandar Lampung" class="w-14 h-14 object-contain shrink-0 drop-shadow" />
@@ -50,7 +50,7 @@
           <input id="loginId" type="text" required placeholder="Contoh: 0114829101"
             class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-blue-600 outline-none" />
         </div>
-                <div>
+        <div>
           <label class="block text-sm font-medium text-slate-700 mb-1">Kata Sandi</label>
           <div class="relative">
             <input id="loginPass" type="password" required placeholder="NISN (siswa) / NIP (guru) / sandi admin"
@@ -64,9 +64,7 @@
         <button type="submit" class="w-full rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold py-2.5 text-sm transition">
           Masuk ke SIPINTAR 13
         </button>
-        <div class="text-xs text-slate-500 bg-slate-50 rounded-lg p-3 space-y-1">
-          
-      </div>
+        <div class="text-xs text-slate-500 bg-slate-50 rounded-lg p-3 space-y-1"></div>
       </form>
     </div>
   </div>
@@ -260,7 +258,6 @@
         </div>
       </section>
 
-    
       <!-- TAB 3: DATA GURU & SISWA (ADMIN) -->
       <section id="tab-master" class="tab-panel hidden space-y-4">
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-5">
@@ -316,7 +313,6 @@
           </div>
         </div>
       </section>
-
     </main>
 
     <footer class="bg-slate-900 text-slate-300 text-xs py-3 px-4 no-print">
@@ -468,7 +464,7 @@
     </div>
   </div>
 
-  <!-- MODAL PRATINJAU UTUH DOKUMEN -->
+  <!-- MODAL PRATINJAU UTUH DOKUMEN (PDF.js + OFFLINE OFFICE + FALLBACK) -->
   <div id="docModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-2 sm:p-4 z-50" onclick="if(event.target===this) closeDocModal()">
     <div id="docModalBox" class="bg-slate-950 text-white rounded-2xl max-w-5xl w-full h-[92vh] flex flex-col overflow-hidden shadow-2xl border border-slate-800">
       <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-800 bg-slate-900 shrink-0">
@@ -496,12 +492,13 @@
         </div>
       </div>
       <div id="docModalBody" class="flex-1 bg-slate-900 relative overflow-hidden flex items-center justify-center">
-        <iframe id="docModalFrame" class="w-full h-full border-0 bg-white" src="" title="Pratinjau Dokumen" allowfullscreen></iframe>
+        <div id="docModalPdf" class="hidden w-full h-full overflow-y-auto p-3 sm:p-5 flex flex-col items-center gap-3"></div>
+        <iframe id="docModalFrame" class="hidden w-full h-full border-0 bg-white" src="" title="Pratinjau Dokumen" allowfullscreen></iframe>
         <img id="docModalImg" class="hidden max-w-full max-h-full object-contain" src="" alt="Pratinjau Gambar" />
         <div id="docModalRich" class="hidden w-full h-full overflow-y-auto bg-white text-slate-900 p-5 sm:p-8"></div>
       </div>
       <div class="px-4 py-2 text-[11px] text-slate-400 bg-slate-950 border-t border-slate-800 shrink-0">
-        Pratinjau Word (.docx) otomatis memakai parser lokal + fallback proxy; jika file privat/terblokir CORS, klik <strong>Download File</strong> atau <strong>Buka di Office Viewer</strong>.
+        PDF dirender via PDF.js (kompatibel Chrome &amp; Edge); Word (.docx) memakai parser lokal + fallback proxy; jika file privat/terblokir CORS, klik <strong>Download File</strong>.
       </div>
     </div>
   </div>
@@ -624,6 +621,95 @@
       </div>
     </div>
   </div>
+
+  <!-- PDF.js ESM BRIDGE FOR #docModal -->
+  <script type="module">
+    import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs";
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs";
+
+    let activePdfToken = 0;
+
+    window.clearPdfCanvasContainer = function () {
+      activePdfToken++;
+      const box = document.getElementById("docModalPdf");
+      if (box) box.innerHTML = "";
+    };
+
+    window.renderPdfWithPdfJs = async function (url, dlUrl, title, onFallbackIframe) {
+      const token = ++activePdfToken;
+      const box = document.getElementById("docModalPdf");
+      if (!box) return;
+
+      box.innerHTML = `
+        <div class="w-full max-w-3xl rounded-xl bg-slate-800/90 border border-slate-700 px-4 py-2.5 text-xs text-sky-200 flex items-center justify-between gap-2">
+          <span id="pdfRenderStatus">Memuat PDF dengan PDF.js...</span>
+          <a href="${escapeHtml(safeUrl(dlUrl))}" target="_blank" rel="noopener noreferrer" class="underline font-semibold text-emerald-300">Buka Tab Baru</a>
+        </div>
+      `;
+      const statusEl = document.getElementById("pdfRenderStatus");
+
+      try {
+        let docParams;
+        if (String(url).startsWith("data:")) {
+          docParams = { data: dataUrlToArrayBuffer(url) };
+        } else {
+          const resp = await fetch(url, { mode: "cors" });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const buf = await resp.arrayBuffer();
+          docParams = { data: buf };
+        }
+
+        if (token !== activePdfToken) return;
+        const pdf = await pdfjsLib.getDocument(docParams).promise;
+        if (token !== activePdfToken) return;
+
+        const total = pdf.numPages;
+        const initialLimit = Math.min(total, 12);
+        const scale = window.innerWidth < 640 ? 1.05 : 1.35;
+
+        const renderRange = async (startPage, endPage) => {
+          for (let p = startPage; p <= endPage; p++) {
+            if (token !== activePdfToken) return;
+            const page = await pdf.getPage(p);
+            const vp = page.getViewport({ scale });
+            const canvas = document.createElement("canvas");
+            canvas.width = vp.width;
+            canvas.height = vp.height;
+            canvas.className = "max-w-full h-auto bg-white shadow-lg rounded";
+            box.appendChild(canvas);
+            await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+            if (statusEl) statusEl.textContent = `Merender halaman ${p} dari ${total}...`;
+          }
+        };
+
+        await renderRange(1, initialLimit);
+        if (token !== activePdfToken) return;
+
+        if (total > initialLimit) {
+          if (statusEl) statusEl.textContent = `Menampilkan ${initialLimit} dari ${total} halaman (hemat memori).`;
+          const moreBtn = document.createElement("button");
+          moreBtn.type = "button";
+          moreBtn.className = "mt-1 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold";
+          moreBtn.textContent = `Muat Sisa ${total - initialLimit} Halaman`;
+          moreBtn.onclick = async () => {
+            moreBtn.remove();
+            await renderRange(initialLimit + 1, total);
+            if (statusEl) statusEl.textContent = `Selesai (${total} halaman).`;
+          };
+          box.appendChild(moreBtn);
+        } else if (statusEl) {
+          statusEl.textContent = `Selesai (${total} halaman).`;
+        }
+      } catch (err) {
+        if (token !== activePdfToken) return;
+        console.warn("PDF.js gagal, beralih ke fallback:", err);
+        if (typeof onFallbackIframe === "function") {
+          onFallbackIframe(err?.message || "CORS/izin");
+        }
+      }
+    };
+  </script>
 
   <script>
     const SCHOOL_LOGO_URL = "https://i.ibb.co.com/Zz9dbRD/logosmp13.png";
@@ -1516,7 +1602,6 @@
         return;
       }
 
-      // Belum memilih guru -> tampilkan tombol Data Guru & Siswa di halaman utama admin
       document.getElementById("navAdminMaster")?.classList.remove("hidden");
       backBtn.classList.add("hidden");
       searchInput.classList.remove("hidden");
@@ -1912,39 +1997,39 @@
       if (mSel.value !== prevM) populateClassSelects(mSel.value, null);
 
       let list = normalizedMeetings.filter((m) => {
-      const kList = m.kelasList;
-      if (s.role === "siswa") {
-        if (!m.visible) return false;
-        if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
-      }
-      if (s.role === "guru") {
-        const mMapel = String(m.mapel || "").trim().toLowerCase();
-        const mNip = String(m.nip || m.guruNip || "").trim();
-        const mGuru = String(m.guru || m.guruNama || "").trim().toLowerCase();
-        const hasOwner = Boolean(mNip || mGuru);
-        const sameGuru =
-          (sessNip && mNip && sessNip === mNip) ||
-          (sessName && mGuru && sessName === mGuru);
-        if (hasOwner) {
-          if (!sameGuru) return false;
-        } else if (guruMapelLower.length && !guruMapelLower.includes(mMapel)) {
-          return false;
+        const kList = m.kelasList;
+        if (s.role === "siswa") {
+          if (!m.visible) return false;
+          if (kList.length && !kList.includes(normalizeKelasCode(s.kelas))) return false;
         }
-        if (s.kelasList?.length && kList.length && !kList.some((c) => s.kelasList.includes(c))) {
-          return false;
+        if (s.role === "guru") {
+          const mMapel = String(m.mapel || "").trim().toLowerCase();
+          const mNip = String(m.nip || m.guruNip || "").trim();
+          const mGuru = String(m.guru || m.guruNama || "").trim().toLowerCase();
+          const hasOwner = Boolean(mNip || mGuru);
+          const sameGuru =
+            (sessNip && mNip && sessNip === mNip) ||
+            (sessName && mGuru && sessName === mGuru);
+          if (hasOwner) {
+            if (!sameGuru) return false;
+          } else if (guruMapelLower.length && !guruMapelLower.includes(mMapel)) {
+            return false;
+          }
+          if (s.kelasList?.length && kList.length && !kList.some((c) => s.kelasList.includes(c))) {
+            return false;
+          }
         }
-      }
-      if (s.role === "admin" && state.adminSelectedGuru) {
-        if (!matchesGuruRecord(m, state.adminSelectedGuru)) return false;
-      }
-      if (kFilter !== "ALL" && kList.length && !kList.includes(normalizeKelasCode(kFilter))) return false;
-      if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
-      if (q) {
-        const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+        if (s.role === "admin" && state.adminSelectedGuru) {
+          if (!matchesGuruRecord(m, state.adminSelectedGuru)) return false;
+        }
+        if (kFilter !== "ALL" && kList.length && !kList.includes(normalizeKelasCode(kFilter))) return false;
+        if (mFilter !== "ALL" && String(m.mapel || "").toLowerCase() !== String(mFilter).toLowerCase()) return false;
+        if (q) {
+          const hay = `${m.judul || ""} ${m.mapel || ""} ${m.komentar || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
 
       const extractNum = (txt = "") => {
         const match = String(txt).match(/(\d+)/);
@@ -2282,6 +2367,7 @@
       const isExcel = /\.(xls|xlsx|csv)(\?|#|\s|$)/.test(lower) || mimeType.includes("spreadsheetml") || mimeType.includes("ms-excel") || mimeType.includes("text/csv");
 
       const badge = document.getElementById("docModalBadge");
+      const pdfBox = document.getElementById("docModalPdf");
       const frame = document.getElementById("docModalFrame");
       const img = document.getElementById("docModalImg");
       const rich = document.getElementById("docModalRich");
@@ -2305,6 +2391,8 @@
         officeBtn.classList.add("hidden");
       }
 
+      window.clearPdfCanvasContainer?.();
+      pdfBox.classList.add("hidden");
       frame.classList.add("hidden");
       frame.src = "";
       img.classList.add("hidden");
@@ -2320,6 +2408,14 @@
         badge.textContent = isWord ? "WORD" : isPpt ? "PPT" : "EXCEL";
         rich.classList.remove("hidden");
         renderOfflineOfficePreview(url, downloadName, isWord, isPpt, rich, dlUrl, isExcel);
+      } else if (isPdf && typeof window.renderPdfWithPdfJs === "function") {
+        badge.textContent = "PDF";
+        pdfBox.classList.remove("hidden");
+        window.renderPdfWithPdfJs(url, dlUrl, downloadName, () => {
+          pdfBox.classList.add("hidden");
+          frame.classList.remove("hidden");
+          frame.src = url;
+        });
       } else {
         badge.textContent = isPdf ? "PDF" : "DOKUMEN";
         frame.classList.remove("hidden");
@@ -2329,6 +2425,8 @@
     }
 
     function closeDocModal() {
+      window.clearPdfCanvasContainer?.();
+      document.getElementById("docModalPdf").classList.add("hidden");
       document.getElementById("docModalFrame").src = "";
       document.getElementById("docModalImg").src = "";
       document.getElementById("docModalRich").innerHTML = "";
@@ -2342,109 +2440,109 @@
     }
 
     function openPertemuanModal(id = null) {
-  const checklist = document.getElementById("pKelasChecklist");
-  const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
-  const checkedSet = new Set((existing?.kelasList || []).map(normalizeKelasCode));
+      const checklist = document.getElementById("pKelasChecklist");
+      const existing = id ? normalizeMeeting(state.meetings.find((m) => m.id === id) || {}) : null;
+      const checkedSet = new Set((existing?.kelasList || []).map(normalizeKelasCode));
 
-  const guruMapels = state.session?.role === "admin" && state.adminSelectedGuru?.mapelList?.length
-    ? [...state.adminSelectedGuru.mapelList]
-    : String(state.session?.mapel || "")
-        .split(",")
-        .map((x) => x.trim())
-        .filter(Boolean);
+      const guruMapels = state.session?.role === "admin" && state.adminSelectedGuru?.mapelList?.length
+        ? [...state.adminSelectedGuru.mapelList]
+        : String(state.session?.mapel || "")
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean);
 
-  const filterSelectedMapel = document.getElementById("filterPertemuanMapel")?.value;
-  const defaultMapel = existing?.mapel
-    || (filterSelectedMapel && filterSelectedMapel !== "ALL" ? filterSelectedMapel : "")
-    || guruMapels[0]
-    || "IPA";
+      const filterSelectedMapel = document.getElementById("filterPertemuanMapel")?.value;
+      const defaultMapel = existing?.mapel
+        || (filterSelectedMapel && filterSelectedMapel !== "ALL" ? filterSelectedMapel : "")
+        || guruMapels[0]
+        || "IPA";
 
-  document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
-  document.getElementById("pId").value = existing?.id || "";
-  document.getElementById("pMapel").value = defaultMapel;
-  document.getElementById("pJudul").value = existing?.judul || "";
-  document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
-  document.getElementById("pHari").value = existing?.hari || "Senin";
-  document.getElementById("pVisible").checked = existing ? existing.visible !== false : true;
-  document.getElementById("pKomentar").value = existing?.komentar || "";
+      document.getElementById("pertemuanModalTitle").textContent = existing?.id ? "Edit Pertemuan" : "Tambah Pertemuan";
+      document.getElementById("pId").value = existing?.id || "";
+      document.getElementById("pMapel").value = defaultMapel;
+      document.getElementById("pJudul").value = existing?.judul || "";
+      document.getElementById("pTanggal").value = existing?.tanggal || new Date().toISOString().slice(0, 10);
+      document.getElementById("pHari").value = existing?.hari || "Senin";
+      document.getElementById("pVisible").checked = existing ? existing.visible !== false : true;
+      document.getElementById("pKomentar").value = existing?.komentar || "";
 
-  const renderModalClassChecklist = (selectedMapel) => {
-    const currentlyChecked = new Set(
-      [...document.querySelectorAll(".p-kelas-cb:checked")].map((cb) => normalizeKelasCode(cb.value))
-    );
-    const activeSet = currentlyChecked.size ? currentlyChecked : checkedSet;
-    const allowed = getClassesForGuruMapel(selectedMapel || "ALL");
+      const renderModalClassChecklist = (selectedMapel) => {
+        const currentlyChecked = new Set(
+          [...document.querySelectorAll(".p-kelas-cb:checked")].map((cb) => normalizeKelasCode(cb.value))
+        );
+        const activeSet = currentlyChecked.size ? currentlyChecked : checkedSet;
+        const allowed = getClassesForGuruMapel(selectedMapel || "ALL");
 
-    checklist.innerHTML = allowed.map((c) => `
-      <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
-        <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${activeSet.has(c) ? "checked" : ""} />
-        ${escapeHtml(c)}
-      </label>
-    `).join("");
-  };
+        checklist.innerHTML = allowed.map((c) => `
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs cursor-pointer">
+            <input type="checkbox" class="p-kelas-cb accent-blue-900" value="${escapeHtml(c)}" ${activeSet.has(c) ? "checked" : ""} />
+            ${escapeHtml(c)}
+          </label>
+        `).join("");
+      };
 
-  renderModalClassChecklist(defaultMapel);
+      renderModalClassChecklist(defaultMapel);
 
-  const pMapelEl = document.getElementById("pMapel");
-  if (pMapelEl) {
-    let dl = document.getElementById("guruMapelDatalist");
-    if (!dl) {
-      dl = document.createElement("datalist");
-      dl.id = "guruMapelDatalist";
-      pMapelEl.parentNode.appendChild(dl);
-    }
-    dl.innerHTML = guruMapels.map((mp) => `<option value="${escapeHtml(mp)}"></option>`).join("");
-    pMapelEl.setAttribute("list", "guruMapelDatalist");
+      const pMapelEl = document.getElementById("pMapel");
+      if (pMapelEl) {
+        let dl = document.getElementById("guruMapelDatalist");
+        if (!dl) {
+          dl = document.createElement("datalist");
+          dl.id = "guruMapelDatalist";
+          pMapelEl.parentNode.appendChild(dl);
+        }
+        dl.innerHTML = guruMapels.map((mp) => `<option value="${escapeHtml(mp)}"></option>`).join("");
+        pMapelEl.setAttribute("list", "guruMapelDatalist");
 
-    let chipBox = document.getElementById("guruMapelChips");
-    if (!chipBox) {
-      chipBox = document.createElement("div");
-      chipBox.id = "guruMapelChips";
-      chipBox.className = "flex flex-wrap gap-1.5 mt-1.5";
-      pMapelEl.parentNode.appendChild(chipBox);
-    }
+        let chipBox = document.getElementById("guruMapelChips");
+        if (!chipBox) {
+          chipBox = document.createElement("div");
+          chipBox.id = "guruMapelChips";
+          chipBox.className = "flex flex-wrap gap-1.5 mt-1.5";
+          pMapelEl.parentNode.appendChild(chipBox);
+        }
 
-    const renderChips = () => {
-      if ((state.session?.role !== "guru" && !(state.session?.role === "admin" && state.adminSelectedGuru)) || guruMapels.length <= 1) {
-        chipBox.innerHTML = "";
-        return;
-      }
-      const currentVal = pMapelEl.value.trim().toLowerCase();
-      chipBox.innerHTML = guruMapels.map((mp) => {
-        const active = currentVal === mp.toLowerCase();
-        return `<button type="button" data-mapel="${escapeHtml(mp)}"
-          class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
-            active
-              ? "bg-blue-900 text-white border-blue-900"
-              : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-blue-50"
-          }">${escapeHtml(mp)}</button>`;
-      }).join("");
+        const renderChips = () => {
+          if ((state.session?.role !== "guru" && !(state.session?.role === "admin" && state.adminSelectedGuru)) || guruMapels.length <= 1) {
+            chipBox.innerHTML = "";
+            return;
+          }
+          const currentVal = pMapelEl.value.trim().toLowerCase();
+          chipBox.innerHTML = guruMapels.map((mp) => {
+            const active = currentVal === mp.toLowerCase();
+            return `<button type="button" data-mapel="${escapeHtml(mp)}"
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition ${
+                active
+                  ? "bg-blue-900 text-white border-blue-900"
+                  : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-blue-50"
+              }">${escapeHtml(mp)}</button>`;
+          }).join("");
 
-      chipBox.querySelectorAll("button[data-mapel]").forEach((btn) => {
-        btn.onclick = () => {
-          pMapelEl.value = btn.getAttribute("data-mapel") || "";
+          chipBox.querySelectorAll("button[data-mapel]").forEach((btn) => {
+            btn.onclick = () => {
+              pMapelEl.value = btn.getAttribute("data-mapel") || "";
+              renderChips();
+              renderModalClassChecklist(pMapelEl.value);
+              pMapelEl.dispatchEvent(new Event("change"));
+            };
+          });
+        };
+
+        renderChips();
+        pMapelEl.oninput = () => {
           renderChips();
           renderModalClassChecklist(pMapelEl.value);
-          pMapelEl.dispatchEvent(new Event("change"));
         };
-      });
-    };
+      }
 
-    renderChips();
-    pMapelEl.oninput = () => {
-      renderChips();
-      renderModalClassChecklist(pMapelEl.value);
-    };
-  }
+      const resBox = document.getElementById("pResourcesList");
+      if (resBox) resBox.innerHTML = "";
+      if (typeof renderPertemuanResourcesEditor === "function") {
+        renderPertemuanResourcesEditor(existing?.resources || []);
+      }
 
-  const resBox = document.getElementById("pResourcesList");
-  if (resBox) resBox.innerHTML = "";
-  if (typeof renderPertemuanResourcesEditor === "function") {
-    renderPertemuanResourcesEditor(existing?.resources || []);
-  }
-
-  document.getElementById("pertemuanModal").classList.remove("hidden");
-}
+      document.getElementById("pertemuanModal").classList.remove("hidden");
+    }
 
     function closePertemuanModal() {
       document.getElementById("pertemuanModal").classList.add("hidden");
@@ -3130,7 +3228,6 @@
         `;
       };
 
-      // Mode Guru: Jika mengajar > 1 mapel, seleksi per Mapel -> Kelas -> Tugas; jika 1 mapel, langsung Kelas -> Tugas
       if (s.role === "guru") {
         const sessNip = String(s.nip || s.id || "").trim();
         const guruRows = (state.teachers || []).filter((t) => String(t.nip || "").trim() === sessNip);
