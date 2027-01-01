@@ -56,8 +56,8 @@
             <input id="loginPass" type="password" required placeholder="NISN (siswa) / NIP (guru) / sandi admin"
               class="w-full rounded-lg border border-slate-300 pl-3 pr-12 py-2 text-sm focus:ring-2 focus:ring-blue-600 outline-none" />
             <button type="button" title="Tampilkan / sembunyikan sandi" aria-label="Tampilkan atau sembunyikan sandi"
-              onclick="const i = document.getElementById('loginPass'); const buka = i.type === 'password'; i.type = buka ? 'text' : 'password'; this.textContent = buka ? '🙈' : '👁️';"
-              class="absolute inset-y-0 right-0 px-3 text-lg">👁️</button>
+              onclick="const i = document.getElementById('loginPass'); const buka = i.type === 'password'; i.type = buka ? 'text' : 'password'; this.innerHTML = buka ? EYE_OPEN_SVG : EYE_OFF_SVG;"
+              class="absolute inset-y-0 right-0 px-3 text-slate-600 hover:text-slate-900 flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.85 21.85 0 0 1-2.16 3.19"></path><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg></button>
           </div>
         </div>
         <p id="loginError" class="text-sm text-red-600 hidden"></p>
@@ -718,6 +718,9 @@
   </script>
 
   <script>
+    const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+    const EYE_OFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"></path><path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.85 21.85 0 0 1-2.16 3.19"></path><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`;
+
     const SCHOOL_LOGO_URL = "https://i.ibb.co.com/Zz9dbRD/logosmp13.png";
 
     const SCHOOL_LOGO_FALLBACK_SVG =
